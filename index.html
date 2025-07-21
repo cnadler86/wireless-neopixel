@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>LED Controller</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 0; 
+            padding: 20px; 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container { 
+            max-width: 800px; 
+            margin: 0 auto; 
+            background: white; 
+            padding: 30px; 
+            border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .header { text-align: center; margin-bottom: 30px; }
+        .control-section { 
+            display: flex; 
+            flex-wrap: wrap; 
+            gap: 30px; 
+            justify-content: center; 
+            align-items: flex-start;
+        }
+        .color-picker-container { 
+            flex: 1; 
+            min-width: 300px; 
+            text-align: center;
+        }
+        .controls-panel { 
+            flex: 1; 
+            min-width: 300px;
+        }
+        .control-group { 
+            margin: 20px 0; 
+            padding: 15px; 
+            background: #f8f9fa; 
+            border-radius: 10px;
+        }
+        .slider-container { 
+            display: flex; 
+            align-items: center; 
+            gap: 10px; 
+            margin: 10px 0;
+        }
+        .slider { 
+            flex: 1; 
+            height: 8px; 
+            border-radius: 5px; 
+            outline: none; 
+            -webkit-appearance: none;
+            background: #ddd;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+        .value-display { 
+            min-width: 50px; 
+            text-align: center; 
+            font-weight: bold;
+        }
+        .btn-toggle { 
+            width: 100%; 
+            padding: 15px; 
+            font-size: 18px; 
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            margin: 15px 0;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        .btn-toggle.on { 
+            background: #28a745; 
+            color: white; 
+        }
+        .btn-toggle.off { 
+            background: #6c757d; 
+            color: white; 
+        }
+        .timer-section { 
+            background: #e9ecef; 
+            padding: 20px; 
+            border-radius: 10px; 
+            margin: 20px 0; 
+        }
+        .timer-input-group { 
+            display: flex; 
+            gap: 10px; 
+            align-items: center; 
+            margin: 10px 0;
+        }
+        .timer-input-group input { 
+            padding: 8px; 
+            border: 1px solid #ccc; 
+            border-radius: 5px; 
+            font-size: 16px;
+        }
+        button { 
+            padding: 10px 15px; 
+            font-size: 14px; 
+            border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            transition: all 0.3s ease;
+        }
+        .btn-success { background: #28a745; color: white; }
+        .btn-danger { background: #dc3545; color: white; }
+        .status-indicator { 
+            padding: 10px; 
+            border-radius: 5px; 
+            margin: 10px 0; 
+            text-align: center; 
+            font-weight: bold;
+        }
+        .status-online { 
+            background: #d4edda; 
+            color: #155724; 
+        }
+        .status-offline { 
+            background: #f8d7da; 
+            color: #721c24; 
+        }
+        .timer-display { 
+            font-size: 24px;  /* Größere Schrift */
+            font-weight: bold;
+            text-align: center;
+            margin: 5px 0;
+            font-family: monospace;  /* Monospace für bessere Lesbarkeit der Zahlen */
+            color: #2c3e50;
+        }
+        #colorPicker { 
+            margin: 20px auto; 
+        }
+        
+        /* Zusätzliche Styles für Timer Info */
+        .timer-info {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.03);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>LED Controller</h1>
+            <div id="connectionStatus" class="status-indicator status-offline">Verbinde...</div>
+        </div>
+        
+        <div class="control-section">
+            <div class="color-picker-container">
+                <div id="colorPicker"></div>
+                <button id="toggleBtn" class="btn-toggle off">Ausgeschaltet</button>
+            </div>
+            
+            <div class="controls-panel">
+                <div class="timer-section">
+                    <h3>⏱️ Timer</h3>
+                    <div class="timer-input-group">
+                        <input type="number" id="delayInput" placeholder="Minuten" min="1" max="1440">
+                        <button onclick="setDelayTimer()" class="btn-success">Delay</button>
+                    </div>
+                    <div class="timer-input-group">
+                        <input type="time" id="timeInput">
+                        <button onclick="setTimeTimer()" class="btn-success">Zeit</button>
+                    </div>
+                    <div class="timer-info">
+                        <div id="timerDisplay" class="timer-display"></div>
+                        <button onclick="cancelTimer()" class="btn-danger" style="width: 100%; margin-top: 10px;">Timer abbrechen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let ws;
+        let currentState = {on: false, r: 255, g: 255, b: 255, timer_active: false, timer_remaining: 0};
+        let colorPicker;
+        let isUpdatingFromWebSocket = false;
+        let debounceTimeouts = {};
+        
+        // Debounce Funktion
+        function debounce(func, wait, id) {
+            clearTimeout(debounceTimeouts[id]);
+            debounceTimeouts[id] = setTimeout(func, wait);
+        }
+        
+        // Color Picker initialisieren
+        function initColorPicker() {
+            colorPicker = new iro.ColorPicker("#colorPicker", {
+                width: 280,
+                color: { r: 255, g: 255, b: 255 },
+                borderWidth: 2,
+                borderColor: "#fff",
+                wheelLightness: false,
+            });
+            
+            // Event Listener für Farbänderungen mit Debounce
+            colorPicker.on('color:change', function(color) {
+                if (!isUpdatingFromWebSocket) {
+                    // Aktualisiere UI sofort für flüssige Darstellung
+                    const rgb = color.rgb;
+                    currentState.r = Math.round(rgb.r);
+                    currentState.g = Math.round(rgb.g);
+                    currentState.b = Math.round(rgb.b);
+                    
+                    // Sende Update zum Server mit Debounce
+                    debounce(() => {
+                        sendMessage({
+                            type: 'rgb', 
+                            r: currentState.r, 
+                            g: currentState.g, 
+                            b: currentState.b
+                        });
+                    }, 25, 'colorChange'); // 25ms Debounce
+                }
+            });
+        }
+        
+        // WebSocket Verbindung
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+            
+            ws.onopen = function() {
+                document.getElementById('connectionStatus').textContent = 'Verbunden';
+                document.getElementById('connectionStatus').className = 'status-indicator status-online';
+            };
+            
+            ws.onmessage = function(event) {
+                currentState = JSON.parse(event.data);
+                updateUI();
+            };
+            
+            ws.onclose = function() {
+                document.getElementById('connectionStatus').textContent = 'Getrennt - Verbinde neu...';
+                document.getElementById('connectionStatus').className = 'status-indicator status-offline';
+                setTimeout(connectWebSocket, 1000);
+            };
+            
+            ws.onerror = function() {
+                document.getElementById('connectionStatus').textContent = 'Verbindungsfehler';
+                document.getElementById('connectionStatus').className = 'status-indicator status-offline';
+            };
+        }
+        
+        function updateUI() {
+            isUpdatingFromWebSocket = true;
+            
+            // Toggle Button
+            const toggleBtn = document.getElementById('toggleBtn');
+            toggleBtn.textContent = currentState.on ? 'Eingeschaltet' : 'Ausgeschaltet';
+            toggleBtn.className = currentState.on ? 'btn-toggle on' : 'btn-toggle off';
+            
+            // Color Picker aktualisieren - nur wenn sich die Werte wirklich geändert haben
+            if (colorPicker && (
+                Math.abs(colorPicker.color.rgb.r - currentState.r) > 1 ||
+                Math.abs(colorPicker.color.rgb.g - currentState.g) > 1 ||
+                Math.abs(colorPicker.color.rgb.b - currentState.b) > 1
+            )) {
+                colorPicker.color.rgb = {
+                    r: currentState.r,
+                    g: currentState.g,
+                    b: currentState.b
+                };
+            }
+            
+            // Timer Display
+            updateTimerDisplay();
+            
+            isUpdatingFromWebSocket = false;
+        }
+        
+        function updateTimerDisplay() {
+            const timerDisplay = document.getElementById('timerDisplay');
+            if (currentState.timer_active && currentState.timer_remaining > 0) {
+                const hours = Math.floor(currentState.timer_remaining / 3600);
+                const minutes = Math.floor((currentState.timer_remaining % 3600) / 60);
+                const seconds = currentState.timer_remaining % 60;
+                timerDisplay.textContent = `Timer: ${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            } else {
+                timerDisplay.textContent = '';
+            }
+        }
+        
+        function sendMessage(message) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify(message));
+            }
+        }
+        
+        // Event Handlers
+        function toggleLED() {
+            sendMessage({type: 'toggle'});
+        }
+
+        function setDelayTimer() {
+            const delay = parseInt(document.getElementById('delayInput').value);
+            if (delay) {
+                sendMessage({type: 'timer', timer_type: 'delay', value: delay});
+                document.getElementById('delayInput').value = '';
+            }
+        }
+        
+        function setTimeTimer() {
+            const time = document.getElementById('timeInput').value;
+            if (time) {
+                sendMessage({type: 'timer', timer_type: 'time', value: time});
+                document.getElementById('timeInput').value = '';
+            }
+        }
+        
+        function cancelTimer() {
+            sendMessage({type: 'timer', timer_type: 'cancel'});
+        }
+        
+        // Event Listeners
+        document.getElementById('toggleBtn').onclick = toggleLED;
+        
+        // Initialization
+        initColorPicker();
+        connectWebSocket();
+    </script>
+</body>
+</html>
