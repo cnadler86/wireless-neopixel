@@ -90,6 +90,22 @@
             background: #6c757d; 
             color: white; 
         }
+        .btn-control {
+            width: 100%;
+            padding: 15px;
+            font-size: 18px;
+            border-radius: 12px;
+            margin-top: 10px;
+            background: #007bff;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: background 0.2s;
+        }
+        .btn-control:hover {
+            background: #0056b3;
+        }
         .timer-section { 
             background: #e9ecef; 
             padding: 20px; 
@@ -165,6 +181,7 @@
             <div class="color-picker-container">
                 <div id="colorPicker"></div>
                 <button id="toggleBtn" class="btn-toggle off">Ausgeschaltet</button>
+                <button id="saveColorBtn" class="btn-control">Farbe speichern</button>
             </div>
             
             <div class="controls-panel">
@@ -177,6 +194,10 @@
                     <div class="timer-input-group">
                         <input type="time" id="timeInput">
                         <button onclick="setTimeTimer()" class="btn-success">Zeit</button>
+                    </div>
+                    <div class="timer-input-group">
+                        <input type="number" id="defaultTimerInput" placeholder="Default Timer (Minuten)" min="0" max="1440">
+                        <button id="setDefaultTimerBtn" class="btn-control">Set Default Timer</button>
                     </div>
                     <div class="timer-info">
                         <div id="timerDisplay" class="timer-display"></div>
@@ -210,7 +231,7 @@
                 wheelLightness: false,
             });
             
-            // Event Listener für Farbänderungen mit Debounce
+            // Event Listener für Farbänderungen with Debounce
             colorPicker.on('color:change', function(color) {
                 if (!isUpdatingFromWebSocket) {
                     // Aktualisiere UI sofort für flüssige Darstellung
@@ -283,6 +304,11 @@
             // Timer Display
             updateTimerDisplay();
             
+            // Default Timer anzeigen, falls vorhanden
+            if (typeof currentState.default_timer !== "undefined") {
+                document.getElementById('defaultTimerInput').value = currentState.default_timer;
+            }
+
             isUpdatingFromWebSocket = false;
         }
         
@@ -313,7 +339,7 @@
             const delay = parseInt(document.getElementById('delayInput').value);
             if (delay) {
                 sendMessage({type: 'timer', timer_type: 'delay', value: delay});
-                document.getElementById('delayInput').value = '';
+                // document.getElementById('delayInput').value = '';
             }
         }
         
@@ -321,7 +347,7 @@
             const time = document.getElementById('timeInput').value;
             if (time) {
                 sendMessage({type: 'timer', timer_type: 'time', value: time});
-                document.getElementById('timeInput').value = '';
+                // document.getElementById('timeInput').value = '';
             }
         }
         
@@ -332,6 +358,24 @@
         // Event Listeners
         document.getElementById('toggleBtn').onclick = toggleLED;
         
+        // Event Handler für "Farbe speichern"
+        document.getElementById('saveColorBtn').onclick = function() {
+            fetch('/api/save_state', {method: 'POST'})
+                .then(res => res.json())
+                .then(data => {
+                    // Optional: Feedback anzeigen
+                    alert(data.status === "ok" ? "Farbe gespeichert!" : "Fehler beim Speichern");
+                })
+                .catch(() => alert("Fehler beim Speichern"));
+        };
+
+        document.getElementById('setDefaultTimerBtn').onclick = function() {
+            const minutes = parseInt(document.getElementById('defaultTimerInput').value);
+            if (minutes > 0) {
+                sendMessage({type: 'set_default_timer', value: minutes});
+            }
+        };
+
         // Initialization
         initColorPicker();
         connectWebSocket();

@@ -22,17 +22,19 @@ WIFI_SSID = 'Zopilote'
 WIFI_PASSWORD = '2018@Ihringen'
 MQTT_SERVER = '192.168.178.88'
 MQTT_PORT = 1883
-HOSTNAME= "WlanLampe"
+HOSTNAME= "Nachtlicht"
 QOS=0
 FREQUENCY = 80000000
 DEFAULT_TIMER = 60*15
+LED_PIN = config.LED_PIN
+LED_COUNT = config.LED_COUNT
 
 ### -------------------- ###
 import asyncio
 import json
 import time
 
-from machine import unique_id, deepsleep, reset_cause, DEEPSLEEP_RESET
+from machine import deepsleep, reset_cause, DEEPSLEEP_RESET
 from network import WLAN, STA_IF, hostname
 from sys import print_exception
 
@@ -64,14 +66,14 @@ def setup_wifi():
     return local_ip
 
 try:
-    from mqtt_as import MQTTClient
-    from mqtt_as import config as mqtt_config
+    from umqtt import MQTTClient
+    from umqtt import config as mqtt_config
 except ImportError:
     if setup_wifi():
         import mip
         mip.install("github:peterhinch/micropython-mqtt")
-        from mqtt_as import MQTTClient
-        from mqtt_as import config as mqtt_config
+        from umqtt import MQTTClient
+        from umqtt import config as mqtt_config
 try:
     from microdot import Microdot, Response
     from microdot.websocket import with_websocket
@@ -197,7 +199,7 @@ class LedController:
     
     @property
     def state(self):
-        """State als Dict für JSON serialization - ohne rainbow_hue"""
+        """State als Dict für JSON serialization - inkl. default_timer"""
         return {
             "on": self.on,
             "r": self.color.r,
@@ -209,7 +211,8 @@ class LedController:
             "timer_remaining": self.timer_remaining,
             "rainbow": self.rainbow,
             "rainbow_step": self.rainbow_step,
-            "rainbow_wait_ms": self.rainbow_wait_ms
+            "rainbow_wait_ms": self.rainbow_wait_ms,
+            "default_timer": DEFAULT_TIMER // 60  # Minuten
         }
     
     def update_led(self, color=None):
@@ -241,6 +244,8 @@ def save_state():
                 config_file.write(f"red = {controller.color.r}\n")
                 config_file.write(f"green = {controller.color.g}\n")
                 config_file.write(f"blue = {controller.color.b}\n")
+                config_file.write(f"LED_PIN = {LED_PIN}\n")
+                config_file.write(f"LED_COUNT = {LED_COUNT}\n")
             debug_print("State gespeichert:", controller.state)
     except Exception as e:
         debug_print(f"Fehler beim Speichern des State: {e}")
@@ -463,6 +468,7 @@ async def websocket_handler(request, ws):
     """WebSocket Handler"""
     controller.websocket_clients.add(ws)
     debug_print(f"WebSocket verbunden. Aktive Verbindungen: {len(controller.websocket_clients)}")
+    # Sende State inkl. default_timer beim Verbindungsaufbau
     await ws.send(json.dumps(controller.state))
     try:
         while True:
@@ -510,7 +516,16 @@ async def websocket_handler(request, ws):
                         debug_print("Rainbow Task wird gestoppt")
                     
                     controller._trigger_sync_updates()
-                    
+                
+                elif message_type == 'set_default_timer':
+                    minutes = int(data.get("value", 0))
+                    if minutes > 0:
+                        global DEFAULT_TIMER
+                        DEFAULT_TIMER = minutes * 60
+                        debug_print(f"DEFAULT_TIMER gesetzt auf {DEFAULT_TIMER} Sekunden")
+                    # Optional: Rückmeldung an Client
+                    await ws.send(json.dumps({"status": "ok", "default_timer": DEFAULT_TIMER}))
+
             except Exception as e:
                 debug_print(f"WebSocket Message Error: {e}")
     except Exception as e:
@@ -542,6 +557,15 @@ async def api_webrepl(request):
         return {"status": "ok"}
     except Exception:
         return {"status": "error", "message": "WebREPL could not be started"}
+
+@app.route('/api/save_state', methods=['POST'])
+async def api_save_state(request):
+    """API Endpoint zum Speichern der aktuellen Farbe"""
+    try:
+        save_state()
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
 
 async def cleanup():
     """Aufräumarbeiten"""
@@ -596,5 +620,5 @@ if __name__ == "__main__":
         # Aufräumen vor Beendigung
         asyncio.run(cleanup())
         debug_print("Aufräumarbeiten abgeschlossen")
-        
+
 
