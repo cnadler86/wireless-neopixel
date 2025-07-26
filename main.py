@@ -368,7 +368,6 @@ class FrontendManager:
         self._setup_routes()
     
     def _setup_routes(self):
-        """Setup Web Routes"""
         try:
             from microdot import Microdot, Response
             from microdot.cors import CORS
@@ -380,10 +379,17 @@ class FrontendManager:
             @self.app.route('/')
             async def index(request):
                 debug_print("Route / aufgerufen")
-                collect()
-                with open('index.html', 'r', encoding='utf-8') as html_file:
-                    html = html_file.read()
-                return Response(html, headers={'Content-Type': 'text/html'})
+                try:
+                    with open('index.html', 'r', encoding='utf-8') as html_file:
+                        html = html_file.read()
+                    response = Response(html, headers={'Content-Type': 'text/html'})
+                    del html
+                    collect()  # Garbage Collection nach HTML-Übertragung
+                    return response
+                except Exception as e:
+                    debug_print(f"Fehler beim Laden von index.html: {e}")
+                    collect()  # Auch bei Fehlern aufräumen
+                    return Response("Error loading page", status_code=500)
             
             @self.app.route('/ws')
             @with_websocket
