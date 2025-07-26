@@ -1,40 +1,35 @@
 # MicroPython Optimization Level 1
 from micropython import const, opt_level
 opt_level(1)
+from machine import Pin, freq
+freq(80000000)  # Set CPU frequency to 80MHz
 
-from machine import Pin, freq, deepsleep, reset_cause, DEEPSLEEP_RESET
-from micropython import const
 from neopixel import NeoPixel
+import config
+
+NP = NeoPixel(Pin(config.np_pin), config.np_count)
+NP.fill((config.red, config.green, config.blue))
+NP.write()
+
 import asyncio
-import json
 import time
-from network import WLAN, STA_IF, hostname
+from gc import collect
+from json import dumps, loads
+from machine import DEEPSLEEP_RESET, deepsleep, reset_cause
+from network import STA_IF, WLAN, hostname
 
-try:
-    import config
-except ImportError:
-    with open('config.py', 'w') as f:
-        f.write("LED_PIN = 48\n")
-        f.write("LED_COUNT = 1\n")
-        f.write("red = 100\n")
-        f.write("green = 100\n")
-        f.write("blue = 100\n")
-    import config
-
-# Konstanten mit _ Prefix für RAM-Optimierung
 _DEBUG = const(True)
-_WIFI_SSID = 'Zopilote'
-_WIFI_PASSWORD = '2018@Ihringen'
-_MQTT_SERVER = '192.168.178.88'
+_MQTT_SERVER = config.mqtt_server if hasattr(config, 'mqtt_server') else ''
 _MQTT_PORT = const(1883)
-_HOSTNAME = "Nachtlicht"
+_WIFI_TIMEOUT = const(20)  # Timeout für WLAN-Verbindung in Sekunden
+_HOSTNAME = getattr(config, 'hostname', "wireless-neopixel")
 _QOS = const(0)
-_FREQUENCY = const(80000000)
-_DEFAULT_TIMER = const(60*15)
-_LED_PIN = const(config.LED_PIN)
-_LED_COUNT = const(config.LED_COUNT)
 
-freq(_FREQUENCY)
+_DEFAULT_TIMER = getattr(config, 'default_timer', const(60*15))
+
+_MQTT_RETRY_DELAY = const(5)
+_WEBSOCKET_BROADCAST_INTERVAL = const(1)
+_RAINBOW_UPDATE_INTERVAL = const(100)  # ms
 
 def debug_print(*args):
     if _DEBUG:
@@ -52,53 +47,76 @@ _SUBSCRIBE_TOPICS = {
     'rgb': 'led/SetColor',
 }
 
-class Color:
-    """RAM-optimierte Dataclass für RGB-Farben"""
-    __slots__ = ('r', 'g', 'b')
-    
-    def __init__(self, r=255, g=255, b=255):
-        self.r = max(0, min(255, r))
-        self.g = max(0, min(255, g))
-        self.b = max(0, min(255, b))
-    
-    def to_tuple(self):
-        return (self.r, self.g, self.b)
+def setup_wifi(ssid, password, hostname_str):
+    """WLAN-Verbindung herstellen"""
+    if not ssid or not password:
+        debug_print("setup_wifi: Keine WLAN-Credentials gesetzt!")
+        return None
+    debug_print("setup_wifi: Starte WLAN-Verbindung")
+    hostname(hostname_str)
+    sta = WLAN(STA_IF)
+    sta.active(False)
+    time.sleep(1)
+    sta.active(True)
+    if not sta.isconnected():
+        debug_print(f"Verbinde mit {ssid} ...")
+        sta.connect(ssid, password)
+        timeout = 0
+        while not sta.isconnected() and timeout < _WIFI_TIMEOUT:
+            time.sleep(0.5)
+            timeout += 1
+        if not sta.isconnected():
+            debug_print("WLAN Verbindung fehlgeschlagen!")
+            return None
+    local_ip = sta.ifconfig()[0]
+    sta.config(pm=sta.PM_POWERSAVE)
+    debug_print(f"WLAN verbunden: http://{local_ip}")
+    return local_ip
 
 class LedController:
     """Low-Level LED Controller - nur LED Funktionen"""
-    __slots__ = ('np', '_color', 'on', 'rainbow', 'rainbow_step', 'rainbow_wait_ms', 'rainbow_start_pos')
     
-    def __init__(self, pin, count, initial_color):
-        self.np = NeoPixel(Pin(pin), count)
-        self._color = initial_color
-        self.on = False
+    def __init__(self, np, initial_color):
+        self.np = np
+        self.r, self.g, self.b = initial_color
+        self._on = False
         self.rainbow = False
         self.rainbow_step = 1
         self.rainbow_wait_ms = 250
         self.rainbow_start_pos = 0
     
-    @property
-    def color(self):
-        return self._color
+    def __del__(self):
+        """Cleanup beim Zerstören des Objekts"""
+        if hasattr(self, 'np'):
+            self.np.fill((0, 0, 0))
+            self.np.write()
     
-    @color.setter
-    def color(self, new_color):
-        if isinstance(new_color, Color):
-            self._color = new_color
-        elif isinstance(new_color, (tuple, list)) and len(new_color) == 3:
-            self._color = Color(*new_color)
-        else:
-            raise ValueError("Color muss vom Typ Color oder (r,g,b) tuple/list sein")
+    @property
+    def on(self):
+        """LED Ein/Aus Status"""
+        return self._on
+    
+    @on.setter
+    def on(self, value):
+        """LED Ein/Aus setzen und automatisch aktualisieren"""
+        self._on = bool(value)
+        self._update_led()
+    
+    def set_color(self, r, g, b):
+        """Farbe setzen - validiert Bereich, speichert und aktualisiert NeoPixel"""
+        self.r = max(0, min(255, r))
+        self.g = max(0, min(255, g))
+        self.b = max(0, min(255, b))
         
         if not self.rainbow:
-            self.rainbow_start_pos = self._rgb_to_wheel_pos(self._color.r, self._color.g, self._color.b)
-        self.update_led()
+            self.rainbow_start_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
+        self._update_led()
     
-    def update_led(self, color=None):
-        """LED-Strip aktualisieren"""
+    def _update_led(self, color=None):
+        """LED-Strip aktualisieren (interne Funktion)"""
         if self.on:
             if color is None:
-                color = self.color.to_tuple()
+                color = (self.r, self.g, self.b)
             else:
                 color = (max(0, min(255, color[0])),
                         max(0, min(255, color[1])),
@@ -142,11 +160,13 @@ class LedController:
         while True:
             try:
                 if self.rainbow:
-                    self.color = Color(*self._wheel_to_rgb(rainbow_pos))
+                    rainbow_rgb = self._wheel_to_rgb(rainbow_pos)
+                    self.r, self.g, self.b = rainbow_rgb  # Direkt setzen
+                    self._update_led()
                     rainbow_pos = (rainbow_pos + self.rainbow_step) % 256
                     await asyncio.sleep(self.rainbow_wait_ms / 1000)
                 else:
-                    new_pos = self._rgb_to_wheel_pos(self.color.r, self.color.g, self.color.b)
+                    new_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
                     if new_pos != rainbow_pos:
                         rainbow_pos = new_pos
                         self.rainbow_start_pos = new_pos
@@ -157,7 +177,6 @@ class LedController:
 
 class TimerManager:
     """Timer Management"""
-    __slots__ = ('active', 'end_time', 'timer_type', 'remaining', 'default_timer')
     
     def __init__(self, default_timer=_DEFAULT_TIMER):
         self.active = False
@@ -207,37 +226,15 @@ class TimerManager:
             self.remaining = 0
         return False
 
-class WiFiManager:
-    """WiFi Management"""
-    @staticmethod
-    def setup_wifi(ssid, password, hostname_str):
-        """WLAN-Verbindung herstellen"""
-        debug_print("setup_wifi: Starte WLAN-Verbindung")
-        hostname(hostname_str)
-        sta = WLAN(STA_IF)
-        sta.active(False)
-        time.sleep(1)
-        sta.active(True)
-        if not sta.isconnected():
-            debug_print(f"Verbinde mit {ssid} ...")
-            sta.connect(ssid, password)
-            timeout = 0
-            while not sta.isconnected() and timeout < 10:
-                time.sleep(0.5)
-                timeout += 1
-            if not sta.isconnected():
-                debug_print("WLAN Verbindung fehlgeschlagen!")
-                return None
-        local_ip = sta.ifconfig()[0]
-        sta.config(pm=sta.PM_POWERSAVE)
-        debug_print(f"WLAN verbunden: http://{local_ip}")
-        return local_ip
+
 
 class MQTTManager:
     """MQTT Management als AsyncIO Task"""
-    def __init__(self, server, port, led_controller, timer_manager):
+    def __init__(self, server, port, led_controller, timer_manager, wifi_ssid=None, wifi_password=None):
         self.server = server
         self.port = port
+        self.wifi_ssid = wifi_ssid
+        self.wifi_password = wifi_password
         self.led_controller = led_controller
         self.timer_manager = timer_manager
         self.client = None
@@ -245,39 +242,38 @@ class MQTTManager:
     async def setup_mqtt(self):
         """MQTT Client setup und Verbindungs-Task"""
         debug_print("MQTT Setup gestartet")
-        while True:
+        from mqtt_as import MQTTClient
+        from mqtt_as import config as mqtt_config
+        mqtt_config.update({
+            'ssid': self.wifi_ssid if self.wifi_ssid else mqtt_config['ssid'],
+            'wifi_pw': self.wifi_password if self.wifi_password else mqtt_config['wifi_pw'],
+            'server': self.server if self.server else mqtt_config['server'],
+            'port': self.port if self.port else mqtt_config['port'],
+            'will': (_PUBLISH_TOPICS['status'], 'offline', True, 1),
+        })
+        mqtt_config['subs_cb'] = self._mqtt_callback
+        mqtt_config['connect_coro'] = self._conn_handler
+        while self.server:
             try:
                 if not self.client or not self.client.isconnected():
-                    from umqtt import MQTTClient
-                    from umqtt import config as mqtt_config
-                    
-                    mqtt_config.update({
-                        'ssid': _WIFI_SSID,
-                        'wifi_pw': _WIFI_PASSWORD,
-                        'server': self.server,
-                        'port': self.port,
-                        'will': (_PUBLISH_TOPICS['status'], 'offline', True, 1),
-                    })
-                    mqtt_config['subs_cb'] = self._mqtt_callback
-                    mqtt_config['connect_coro'] = self._conn_handler
                     self.client = MQTTClient(mqtt_config)
                     debug_print(f"Connecting MQTT to {self.server}:{self.port}")
                     await self.client.connect()
                     debug_print("MQTT verbunden")
                     await self._publish_status()
-                
                 await asyncio.sleep(5)
             except Exception as e:
                 debug_print(f"MQTT Connection Error: {e}")
                 self.client = None
-                await asyncio.sleep(5)
+                await asyncio.sleep(_MQTT_RETRY_DELAY)
     
     async def _conn_handler(self, client):
         """MQTT Connection Handler für Subscriptions"""
         debug_print("Subscribing to topics")
-        for topic in _SUBSCRIBE_TOPICS.values():
-            debug_print(f"Subscribing to topic: {topic}")
-            await self.client.subscribe(topic, _QOS)
+        if self.client:
+            for topic in _SUBSCRIBE_TOPICS.values():
+                debug_print(f"Subscribing to topic: {topic}")
+                await self.client.subscribe(topic, _QOS)
     
     def _mqtt_callback(self, topic, msg, retained, properties=None):
         """MQTT Callback Handler"""
@@ -285,11 +281,26 @@ class MQTTManager:
         debug_print(f"MQTT: topic={topic_str}, msg={msg}")
         try:
             if topic_str == _SUBSCRIBE_TOPICS['on']:
-                self.led_controller.on = (msg == b"true")
+                # Validierung hinzufügen
+                if msg in (b"true", b"false"):
+                    self.led_controller.on = (msg == b"true")
+                else:
+                    debug_print(f"Invalid on value: {msg}")
+                    return
             elif topic_str == _SUBSCRIBE_TOPICS['rgb']:
-                r, g, b = map(int, msg.decode().split(','))
-                self.led_controller.color = Color(r, g, b)
-            self.led_controller.update_led()
+                # Bessere RGB Validierung
+                try:
+                    values = msg.decode().split(',')
+                    if len(values) == 3:
+                        r, g, b = map(int, values)
+                        if all(0 <= val <= 255 for val in (r, g, b)):
+                            self.led_controller.set_color(r, g, b)
+                        else:
+                            debug_print(f"RGB values out of range: {r},{g},{b}")
+                    else:
+                        debug_print(f"Invalid RGB format: {msg}")
+                except ValueError as e:
+                    debug_print(f"RGB parsing error: {e}")
         except Exception as e:
             debug_print(f"MQTT Callback Error: {e}")
     
@@ -299,7 +310,7 @@ class MQTTManager:
             try:
                 await self.client.publish(_PUBLISH_TOPICS['status'], 'online', retain=False, qos=_QOS)
                 await self.client.publish(_PUBLISH_TOPICS['rgb'], 
-                    f'{self.led_controller.color.r},{self.led_controller.color.g},{self.led_controller.color.b}', 
+                    f'{self.led_controller.r},{self.led_controller.g},{self.led_controller.b}', 
                     retain=False, qos=_QOS)
                 await self.client.publish(_PUBLISH_TOPICS['on'], 
                     'true' if self.led_controller.on else 'false', retain=False, qos=_QOS)
@@ -320,8 +331,8 @@ class FrontendManager:
         """Setup Web Routes"""
         try:
             from microdot import Microdot, Response
-            from microdot.websocket import with_websocket
             from microdot.cors import CORS
+            from microdot.websocket import with_websocket
             
             self.app = Microdot()
             CORS(self.app, allowed_origins=['*'])
@@ -329,6 +340,7 @@ class FrontendManager:
             @self.app.route('/')
             async def index(request):
                 debug_print("Route / aufgerufen")
+                collect()
                 with open('index.html', 'r', encoding='utf-8') as html_file:
                     html = html_file.read()
                 return Response(html, headers={'Content-Type': 'text/html'})
@@ -345,7 +357,6 @@ class FrontendManager:
             @self.app.route('/api/toggle', methods=['POST'])
             async def api_toggle(request):
                 self.led_controller.on = not self.led_controller.on
-                self.led_controller.update_led()
                 return {"status": "ok", "on": self.led_controller.on}
             
             @self.app.route('/api/save_state', methods=['POST'])
@@ -363,30 +374,29 @@ class FrontendManager:
         """WebSocket Handler"""
         self.websocket_clients.add(ws)
         debug_print(f"WebSocket verbunden. Aktive: {len(self.websocket_clients)}")
-        await ws.send(json.dumps(self._get_state()))
+        await ws.send(dumps(self._get_state()))
         
         try:
             while True:
                 message = await ws.receive()
                 try:
-                    data = json.loads(message)
+                    data = loads(message)
                     message_type = data.get('type')
                     
                     if message_type == 'toggle':
                         self.led_controller.on = not self.led_controller.on
-                        self.led_controller.update_led()
                     elif message_type == 'rgb':
-                        self.led_controller.color = Color(
-                            max(0, min(255, data.get("r", self.led_controller.color.r))),
-                            max(0, min(255, data.get("g", self.led_controller.color.g))),
-                            max(0, min(255, data.get("b", self.led_controller.color.b)))
+                        self.led_controller.set_color(
+                            data.get("r", self.led_controller.r),
+                            data.get("g", self.led_controller.g),
+                            data.get("b", self.led_controller.b)
                         )
                     elif message_type == 'timer':
                         self.timer_manager.set_timer(data.get("timer_type"), data.get("value"))
                     elif message_type == 'rainbow':
                         self.led_controller.rainbow = data.get("on", False)
                         if not self.led_controller.rainbow:
-                            self.led_controller.update_led()
+                            self.led_controller._update_led()
                         self.led_controller.rainbow_step = max(1, min(36, data.get("step", 1)))
                         self.led_controller.rainbow_wait_ms = max(1, min(500, data.get("wait_ms", 250)))
                     elif message_type == 'set_default_timer':
@@ -405,22 +415,25 @@ class FrontendManager:
     async def _broadcast_state(self):
         """State an alle WebSocket Clients broadcasten"""
         if self.websocket_clients:
-            message = json.dumps(self._get_state())
+            message = dumps(self._get_state())
             disconnected = set()
-            for ws in self.websocket_clients:
+            for ws in list(self.websocket_clients):  # Copy erstellen
                 try:
                     await ws.send(message)
-                except Exception:
+                except Exception as e:
+                    debug_print(f"WebSocket send failed: {e}")
                     disconnected.add(ws)
             self.websocket_clients.difference_update(disconnected)
+            if disconnected:
+                debug_print(f"Removed {len(disconnected)} disconnected clients")
     
     def _get_state(self):
         """Aktueller State als Dict"""
         return {
             "on": self.led_controller.on,
-            "r": self.led_controller.color.r,
-            "g": self.led_controller.color.g,
-            "b": self.led_controller.color.b,
+            "r": self.led_controller.r,
+            "g": self.led_controller.g,
+            "b": self.led_controller.b,
             "timer_active": self.timer_manager.active,
             "timer_end": self.timer_manager.end_time,
             "timer_type": self.timer_manager.timer_type,
@@ -434,50 +447,26 @@ class FrontendManager:
     def _save_state(self):
         """State in config.py speichern - nur Farbwerte überschreiben"""
         try:
-            # Config-Datei lesen
-            config_lines = []
-            try:
-                with open('config.py', 'r') as f:
-                    config_lines = f.readlines()
-            except Exception:
-                pass
-            
-            # Farbwerte aktualisieren oder hinzufügen
-            color_values = {
-                'red': self.led_controller.color.r,
-                'green': self.led_controller.color.g,
-                'blue': self.led_controller.color.b,
-                'LED_PIN': _LED_PIN,
-                'LED_COUNT': _LED_COUNT
-            }
-            
-            updated_lines = []
-            used_keys = set()
-            
-            for line in config_lines:
-                line_stripped = line.strip()
-                updated = False
-                for key, value in color_values.items():
-                    if line_stripped.startswith(f"{key} ="):
-                        updated_lines.append(f"{key} = {value}\n")
-                        used_keys.add(key)
-                        updated = True
-                        break
-                if not updated:
-                    updated_lines.append(line)
-            
-            # Fehlende Werte hinzufügen
-            for key, value in color_values.items():
-                if key not in used_keys:
-                    updated_lines.append(f"{key} = {value}\n")
-            
-            # Datei schreiben
+            # Config-Datei lesen und Farbwerte ersetzen
+            with open('config.py', 'r') as f:
+                lines = f.readlines()
+
+            # Farbwerte ersetzen
+            for i, line in enumerate(lines):
+                if line.startswith('red'):
+                    lines[i] = f'red = {self.led_controller.r}\n'
+                elif line.startswith('green'):
+                    lines[i] = f'green = {self.led_controller.g}\n'
+                elif line.startswith('blue'):
+                    lines[i] = f'blue = {self.led_controller.b}\n'
+
             with open('config.py', 'w') as f:
-                f.writelines(updated_lines)
-            
-            debug_print("Config gespeichert")
+                for line in lines:
+                    f.write(line)
+
+            debug_print(f"Farbwerte gespeichert: R={self.led_controller.r}, G={self.led_controller.g}, B={self.led_controller.b}")
         except Exception as e:
-            debug_print(f"Fehler beim Speichern: {e}")
+            debug_print("Fehler beim Speichern: {}".format(e))
     
     async def start_server(self):
         """Web Server starten"""
@@ -491,16 +480,14 @@ def shutdown(led_controller):
     frontend._save_state()
     
     # LED sanft ausblenden
-    M = max(led_controller.color.r, led_controller.color.g, led_controller.color.b)
-    temp_color = Color(led_controller.color.r, led_controller.color.g, led_controller.color.b)
+    M = max(led_controller.r, led_controller.g, led_controller.b)
     for i in reversed(range(M)):
-        led_controller.update_led([temp_color.r*i//M, temp_color.g*i//M, temp_color.b*i//M])
+        led_controller._update_led((led_controller.r*i//M, led_controller.g*i//M, led_controller.b*i//M))
     
     # WLAN deaktivieren
     sta = WLAN(STA_IF)
     sta.active(False)
     led_controller.on = False
-    led_controller.update_led()
     time.sleep(1)
     deepsleep()
 
@@ -523,21 +510,22 @@ async def main():
     debug_print("=== LED Controller gestartet ===")
     
     # Manager initialisieren
-    led_controller = LedController(_LED_PIN, _LED_COUNT, Color(config.red, config.green, config.blue))
+    led_controller = LedController(NP, (config.red, config.green, config.blue))
     led_controller.on = True
-    led_controller.update_led()
     
     timer_manager = TimerManager(_DEFAULT_TIMER)
     frontend_manager = FrontendManager(led_controller, timer_manager)
-    mqtt_manager = MQTTManager(_MQTT_SERVER, _MQTT_PORT, led_controller, timer_manager)
+    mqtt_manager = MQTTManager(_MQTT_SERVER, _MQTT_PORT, led_controller, timer_manager) if _MQTT_SERVER else None
     
     # Tasks starten
     tasks = [
         asyncio.create_task(timer_task(timer_manager, led_controller, frontend_manager)),
         asyncio.create_task(frontend_manager.start_server()),
-        asyncio.create_task(mqtt_manager.setup_mqtt()),
         asyncio.create_task(led_controller.rainbow_task()),
     ]
+
+    if mqtt_manager:
+        tasks.append(asyncio.create_task(mqtt_manager.setup_mqtt()))
     
     debug_print("=== System bereit ===")
     try:
@@ -549,7 +537,7 @@ if __name__ == "__main__":
     try:
         if reset_cause() == DEEPSLEEP_RESET:
             debug_print("Weckung aus Deep Sleep")
-        local_ip = WiFiManager.setup_wifi(_WIFI_SSID, _WIFI_PASSWORD, _HOSTNAME)
+        local_ip = setup_wifi(config.wifi_ssid, config.wifi_password, _HOSTNAME)
         if not local_ip:
             debug_print("Fehler: Keine WLAN-Verbindung!")
             raise Exception('no wifi')
@@ -558,3 +546,5 @@ if __name__ == "__main__":
         debug_print("Programm beendet")
     except Exception as e:
         debug_print(f"Kritischer Fehler: {e}")
+    finally:
+        collect()  # Speicherbereinigung

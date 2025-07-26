@@ -43,39 +43,29 @@
             background: #f8f9fa; 
             border-radius: 8px;
         }
-        .btn-toggle { 
-            width: 100%; 
-            padding: 12px; 
-            font-size: 16px; 
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            margin: 10px 0;
-            font-weight: bold;
-        }
-        .btn-toggle.on { 
-            background: #28a745; 
-            color: white; 
-        }
-        .btn-toggle.off { 
-            background: #6c757d; 
-            color: white; 
-        }
-        .btn-control {
+        /* Basis Button Styles */
+        .btn-base {
             width: 100%;
             padding: 10px;
             font-size: 14px;
             border-radius: 8px;
             margin-top: 8px;
-            background: #007bff;
-            color: white;
             font-weight: bold;
             cursor: pointer;
             border: none;
+            color: white;
         }
-        .btn-control:hover {
-            background: #0056b3;
+        .btn-toggle { 
+            padding: 12px; 
+            font-size: 16px; 
+            margin: 10px 0;
         }
+        .btn-toggle.on { background: #28a745; }
+        .btn-toggle.off { background: #6c757d; }
+        .btn-control { background: #007bff; }
+        .btn-control:hover { background: #0056b3; }
+        .btn-rainbow.on { background: linear-gradient(45deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #9400d3); }
+        .btn-rainbow.off { background: #6c757d; }
         .timer-section { 
             background: #e9ecef; 
             padding: 15px; 
@@ -112,14 +102,8 @@
             font-weight: bold;
             font-size: 14px;
         }
-        .status-online { 
-            background: #d4edda; 
-            color: #155724; 
-        }
-        .status-offline { 
-            background: #f8d7da; 
-            color: #721c24; 
-        }
+        .status-online { background: #d4edda; color: #155724; }
+        .status-offline { background: #f8d7da; color: #721c24; }
         .timer-display { 
             font-size: 18px;
             font-weight: bold;
@@ -143,8 +127,9 @@
         <div class="control-section">
             <div class="color-picker-container">
                 <div id="colorPicker"></div>
-                <button id="toggleBtn" class="btn-toggle off">OFF</button>
-                <button id="saveColorBtn" class="btn-control">Save Color</button>
+                <button id="toggleBtn" class="btn-base btn-toggle off">OFF</button>
+                <button id="rainbowBtn" class="btn-base btn-rainbow off">Rainbow OFF</button>
+                <button id="saveColorBtn" class="btn-base btn-control">Save Color</button>
             </div>
             
             <div class="controls-panel">
@@ -167,7 +152,7 @@
     
     <script>
         let ws;
-        let currentState = {on: false, r: 255, g: 255, b: 255, timer_active: false, timer_remaining: 0};
+        let currentState = {on: false, r: 255, g: 255, b: 255, timer_active: false, timer_remaining: 0, rainbow: false};
         let colorPicker;
         let isUpdatingFromWebSocket = false;
         let debounceTimeout;
@@ -184,7 +169,8 @@
                 width: 220,
                 color: { r: 255, g: 255, b: 255 },
                 borderWidth: 2,
-                borderColor: "#fff"
+                borderColor: "#fff",
+                wheelLightness: false,
             });
             
             colorPicker.on('color:change', function(color) {
@@ -239,7 +225,12 @@
             // Toggle Button
             const toggleBtn = document.getElementById('toggleBtn');
             toggleBtn.textContent = currentState.on ? 'ON' : 'OFF';
-            toggleBtn.className = currentState.on ? 'btn-toggle on' : 'btn-toggle off';
+            toggleBtn.className = `btn-base btn-toggle ${currentState.on ? 'on' : 'off'}`;
+            
+            // Rainbow Button
+            const rainbowBtn = document.getElementById('rainbowBtn');
+            rainbowBtn.textContent = currentState.rainbow ? 'Rainbow ON' : 'Rainbow OFF';
+            rainbowBtn.className = `btn-base btn-rainbow ${currentState.rainbow ? 'on' : 'off'}`;
             
             // Color Picker update
             if (colorPicker && (
@@ -301,8 +292,13 @@
             sendMessage({type: 'timer', timer_type: 'cancel'});
         }
         
+        function toggleRainbow() {
+            sendMessage({type: 'rainbow', on: !currentState.rainbow});
+        }
+        
         // Event Listeners
         document.getElementById('toggleBtn').onclick = toggleLED;
+        document.getElementById('rainbowBtn').onclick = toggleRainbow;
         
         document.getElementById('saveColorBtn').onclick = function() {
             fetch('/api/save_state', {method: 'POST'})
