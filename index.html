@@ -183,7 +183,7 @@
                     </div>
                     <div class="slider-group">
                         <label>Delay: <span id="waitValue" class="slider-value">250</span>ms</label>
-                        <input type="range" id="rainbowWait" min="50" max="1000" step="50" value="250" oninput="updateRainbowWait(this.value)">
+                        <input type="range" id="rainbowWait" min="100" max="1000" step="50" value="250" oninput="updateRainbowWait(this.value)">
                     </div>
                 </div>
                 
@@ -325,7 +325,7 @@
         
         function updateTimerDisplay() {
             const timerDisplay = document.getElementById('timerDisplay');
-            if (currentState.timer_active && currentState.timer_remaining > 0) {
+            if (currentState.timer_remaining > 0) {
                 const hours = Math.floor(currentState.timer_remaining / 3600);
                 const minutes = Math.floor((currentState.timer_remaining % 3600) / 60);
                 const seconds = currentState.timer_remaining % 60;

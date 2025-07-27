@@ -1,39 +1,36 @@
-# MicroPython Optimization Level 1
 from micropython import const, opt_level
 opt_level(1)
 from machine import Pin, freq
-freq(80000000)  # Set CPU frequency to 80MHz
+freq(80000000)
 
-from neopixel import NeoPixel
 import config
+from neopixel import NeoPixel
 
 NP = NeoPixel(Pin(config.np_pin), config.np_count)
 NP.fill((config.red, config.green, config.blue))
 NP.write()
 
 import asyncio
+import logging
 import time
+
 from gc import collect
 from json import dumps, loads
 from machine import DEEPSLEEP_RESET, deepsleep, reset_cause
 from network import STA_IF, WLAN, hostname
 
-_DEBUG = const(True)
-_MQTT_SERVER = config.mqtt_server if hasattr(config, 'mqtt_server') else ''
-_MQTT_PORT = const(1883)
-_WIFI_TIMEOUT = const(20)  # Timeout für WLAN-Verbindung in Sekunden
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
+
+_WIFI_TIMEOUT = const(10)  # Timeout für WLAN-Verbindung in Sekunden
 _HOSTNAME = getattr(config, 'hostname', "wireless-neopixel")
-_QOS = const(0)
 
-_DEFAULT_TIMER = getattr(config, 'default_timer', const(60*15))
+_DEFAULT_TIMER = getattr(config, 'default_timer', const(15)) # Default Timer in Minuten
 
+_MQTT_SERVER = config.mqtt_server if hasattr(config, 'mqtt_server') else ''
+_MQTT_PORT = config.mqtt_port if hasattr(config, 'mqtt_port') else const(1883)
 _MQTT_RETRY_DELAY = const(5)
-_WEBSOCKET_BROADCAST_INTERVAL = const(1)
-_RAINBOW_UPDATE_INTERVAL = const(100)  # ms
-
-def debug_print(*args):
-    if _DEBUG:
-        print("[DEBUG]", *args)
+_QOS = const(0)
 
 # MQTT Topics
 _PUBLISH_TOPICS = {
@@ -47,29 +44,28 @@ _SUBSCRIBE_TOPICS = {
     'rgb': 'led/SetColor',
 }
 
-def setup_wifi(ssid, password, hostname_str):
+async def setup_wifi(ssid, password, host_str=''):
     if not ssid or not password:
-        debug_print("setup_wifi: Keine WLAN-Credentials gesetzt!")
+        print("setup_wifi: Keine WLAN-Credentials gesetzt!")
         return None
-    debug_print("setup_wifi: Starte WLAN-Verbindung")
-    hostname(hostname_str)
+    if host_str:
+        hostname(host_str)
     sta = WLAN(STA_IF)
     sta.active(False)
     time.sleep(1)
     sta.active(True)
+    log.info(f"Verbinde mit {ssid} ...")
+    sta.connect(ssid, password)
+    timeout = 0
+    while not sta.isconnected() and timeout < _WIFI_TIMEOUT:
+        time.sleep(1)
+        timeout += 1
     if not sta.isconnected():
-        debug_print(f"Verbinde mit {ssid} ...")
-        sta.connect(ssid, password)
-        timeout = 0
-        while not sta.isconnected() and timeout < _WIFI_TIMEOUT:
-            time.sleep(0.5)
-            timeout += 1
-        if not sta.isconnected():
-            debug_print("WLAN Verbindung fehlgeschlagen!")
-            return None
+        log.debug("WLAN Verbindung fehlgeschlagen!")
+        return None
     local_ip = sta.ifconfig()[0]
     sta.config(pm=sta.PM_POWERSAVE)
-    debug_print(f"WLAN verbunden: http://{local_ip}")
+    log.info(f"WLAN verbunden: http://{local_ip}")
     return local_ip
 
 class LedController:
@@ -95,28 +91,25 @@ class LedController:
         self._update_led()
     
     def set_color(self, r, g, b):
-        if self.rainbow:
-            self.stop_rainbow()
+        self.stop_rainbow()
         self._set_color(r, g, b)
-        for cb in self._callback:
-            try:
-                cb(self.r, self.g, self.b)
-            except Exception as e:
-                debug_print(f"Callback Error: {e}")
     
+    def _val_color(self, value):
+        return max(0, min(255, value))
+
     def _set_color(self, r, g, b):
-        self.r = max(0, min(255, r))
-        self.g = max(0, min(255, g))
-        self.b = max(0, min(255, b))
+        self.r = self._val_color(r)
+        self.g = self._val_color(g)
+        self.b = self._val_color(b)
         self._update_led()
 
     def start_rainbow(self, step=1, wait_ms=250):
         """Startet den Regenbogen-Effekt"""
         self.rainbow_step = max(1, min(36, step))
-        self.rainbow_wait_ms = max(50, min(1000, wait_ms))
+        self.rainbow_wait_ms = max(100, min(1000, wait_ms))
         self.rainbow_start_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
         self.rainbow = asyncio.create_task(self._rainbow_task())
-        debug_print(f"Regenbogen gestartet: Step={self.rainbow_step}, Wait={self.rainbow_wait_ms}ms")
+        log.debug(f"Regenbogen gestartet: Step={self.rainbow_step}, Wait={self.rainbow_wait_ms}ms")
 
     def stop_rainbow(self):
         """Stoppt den Regenbogen-Effekt"""
@@ -125,12 +118,15 @@ class LedController:
             self.rainbow = None
 
     def shutdown(self):
+        self.stop_rainbow()
         M = min(max(self.r, self.g, self.b),1)
         for i in reversed(range(M)):
             self._update_led((self.r*i//M, self.g*i//M, self.b*i//M))
         self.on = False
 
     def save(self, path='config.py'):
+        if self.rainbow:
+            return False  # Rainbow läuft, nicht speichern
         try:
             with open(path, 'r') as f:
                 lines = f.readlines()
@@ -147,21 +143,23 @@ class LedController:
                 for line in lines:
                     f.write(line)
 
-            debug_print(f"Farbwerte gespeichert: R={self.r}, G={self.g}, B={self.b}")
+            log.debug(f"Farbwerte gespeichert: R={self.r}, G={self.g}, B={self.b}")
+            return True
         except Exception as e:
-            debug_print("Fehler beim Speichern: {}".format(e))
+            log.error(f"Fehler beim Speichern: {e}")
+            return False
 
     def _update_led(self, color=None):
         if self.on:
             if color is None:
                 color = (self.r, self.g, self.b)
             else:
-                color = (max(0, min(255, color[0])),
-                        max(0, min(255, color[1])),
-                        max(0, min(255, color[2])))
+                color = (self._val_color(color[0]), 
+                         self._val_color(color[1]), 
+                         self._val_color(color[2]))
         else:
             color = (0, 0, 0)
-        debug_print(f"LED Farbe gesetzt: {color}")
+        log.debug(f"LED Farbe gesetzt: {color}")
         self.np.fill(color)
         self.np.write()
     
@@ -177,7 +175,7 @@ class LedController:
     
     def _rgb_to_wheel_pos(self, r, g, b):
         best_pos = 0
-        min_distance = float('inf')
+        min_distance = 255*3
         
         for pos in range(256):
             wr, wg, wb = self._wheel_to_rgb(pos)
@@ -185,12 +183,11 @@ class LedController:
             if distance < min_distance:
                 min_distance = distance
                 best_pos = pos
-        
         return best_pos
     
     async def _rainbow_task(self):
         """Rainbow Task - läuft im Hintergrund"""
-        debug_print("Rainbow Task gestartet")
+        log.debug("Rainbow Task gestartet")
         try:
             rainbow_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
             while self.rainbow:
@@ -199,30 +196,37 @@ class LedController:
                 await asyncio.sleep(self.rainbow_wait_ms / 1000)
         finally:
             self.rainbow = None
-            debug_print("Rainbow Task beendet")
+            log.debug("Rainbow Task beendet")
 
 class TimerManager:
-    def __init__(self, callback=None, tick_callback=None):
-        self.callback = callback  # Wird aufgerufen wenn Timer abläuft
-        self.tick_callback = tick_callback  # Wird bei jedem Tick aufgerufen
-        self.active = False
-        self.timer_type = None
-        self._remaining_time = 0
-        self.default_timer = _DEFAULT_TIMER
+    def __init__(self):
+        self.remaining_time = 0
         self._task = None
+        self._timeout_callbacks = []  # Liste für Timer-abgelaufen Callbacks
+        self._tick_callbacks = []     # Liste für Tick Callbacks
     
     @property
-    def remaining_time(self):
-        return self._remaining_time
+    def active(self):
+        return self._task is not None and not self._task.done()
     
-    def start(self, timer_type, value):
-        debug_print(f"Timer starten: type={timer_type}, value={value}")
+    def register_timeout_callback(self, callback):
+        """Callback registrieren der aufgerufen wird wenn Timer abläuft"""
+        if callback and callback not in self._timeout_callbacks:
+            self._timeout_callbacks.append(callback)
+            log.debug(f"Timeout Callback registriert: {len(self._timeout_callbacks)} callbacks")
+    
+    def register_tick_callback(self, callback):
+        """Callback registrieren der bei jedem Tick aufgerufen wird"""
+        if callback and callback not in self._tick_callbacks:
+            self._tick_callbacks.append(callback)
+            log.debug(f"Tick Callback registriert: {len(self._tick_callbacks)} callbacks")
+    
+    def set_time(self, timer_type, value):
+        log.debug(f"Timer konfigurieren: type={timer_type}, value={value}")
         try:
             if timer_type == 'delay':
-                self._remaining_time = value * 60  # Minuten in Sekunden
-                self.timer_type = 'delay'
-                self.active = True
-                debug_print(f"Timer gestartet: {value} Minuten")
+                self.remaining_time = value * 60  # Minuten in Sekunden
+                log.debug(f"Timer konfiguriert: {value} Minuten")
             elif timer_type == 'time':
                 hour, minute = map(int, value.split(':'))
                 now = time.localtime()
@@ -230,54 +234,82 @@ class TimerManager:
                 current_time = time.time()
                 if target <= current_time:
                     target += 24 * 60 * 60  # Nächster Tag
-                self._remaining_time = int(target - current_time)
-                self.timer_type = 'time'
-                self.active = True
-                debug_print(f"Timer gestartet für: {value}")
+                self.remaining_time = int(target - current_time)
+                log.debug(f"Timer konfiguriert für: {value}")
+            else:
+                raise ValueError(f"Unbekannter Timer-Typ: {timer_type}")
         except Exception as e:
-            debug_print(f"Timer Start Error: {e}")
+            log.debug(f"Timer Konfiguration Error: {e}")
+    
+    def start(self):
+        """Timer Task starten"""
+        if self.remaining_time <= 0:
+            log.debug("Timer kann nicht gestartet werden: Keine Zeit konfiguriert")
+            return
+        
+        if self.active:
+            log.debug("Timer läuft bereits")
+            return
+        
+        self._task = asyncio.create_task(self._timer_task())
+        log.info(f"Timer gestartet: {self.remaining_time} Sekunden")
+        return self._task
     
     def stop(self):
-        self.active = False
-        self._remaining_time = 0
-        debug_print("Timer gestoppt")
+        """Timer Task stoppen"""
+        if self._task and not self._task.done():
+            self._task.cancel()
+            self._task = None
+            log.debug("Timer gestoppt")
+        self.remaining_time = 0
     
-    def tick(self):
+    async def tick(self):
         """Timer um 1 Sekunde verringern - wird von timer_task aufgerufen"""
-        if self.active and self._remaining_time > 0:
-            self._remaining_time -= 1
-            if self._remaining_time <= 0:
-                self.active = False
-                self._remaining_time = 0
-                debug_print("Timer abgelaufen - Callback wird aufgerufen")
-                if self.callback:
-                    self.callback()
+        if self.remaining_time > 0:
+            self.remaining_time -= 1
+            log.debug(f"Timer Tick: verbleibende Zeit {self.remaining_time} Sekunden")
+            
+            # Tick Callbacks aufrufen
+            for callback in self._tick_callbacks:
+                try:
+                    await callback()
+                except Exception as e:
+                    log.error(f"Tick Callback Error: {e}")
+            
+            if self.remaining_time <= 0:
+                log.debug("Timer abgelaufen")
                 return True
         return False
     
-    async def start_task(self):
-        if self._task is None:
-            self._task = asyncio.create_task(self._timer_task())
-            debug_print("Timer Task gestartet")
-    
     async def _timer_task(self):
-        debug_print("Timer Task läuft")
-        while True:
-            try:
-                self.tick()
-                if self.tick_callback:
-                    await self.tick_callback()
+        """Timer Task - läuft im Hintergrund"""
+        log.debug("Timer Task gestartet")
+        try:
+            while self.remaining_time > 0:
+                finished = await self.tick()
+                if finished:
+                    log.debug("Timer abgelaufen - Callbacks werden aufgerufen")
+                    # Timeout Callbacks aufrufen
+                    for callback in self._timeout_callbacks:
+                        try:
+                            callback()
+                        except Exception as e:
+                            log.error(f"Timeout Callback Error: {e}")
+                    break
                 await asyncio.sleep(1)
-            except Exception as e:
-                debug_print(f"Timer Task Error: {e}")
-                await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            log.debug("Timer Task abgebrochen")
+        finally:
+            self._task = None
+            log.debug("Timer Task beendet")
 
 
 class MQTTManager:
     """MQTT Management als AsyncIO Task"""
-    def __init__(self, led_controller, server=None, port=1883, ):
+    def __init__(self, led_controller, server=None, port=1883):
         from mqtt_as import MQTTClient
         from mqtt_as import config as mqtt_config
+        collect()
 
         self.led_controller = led_controller
         self.config = mqtt_config
@@ -294,43 +326,43 @@ class MQTTManager:
     
     async def mqtt_task(self):
         """MQTT Client setup und Verbindungs-Task"""
-        debug_print("MQTT Setup gestartet")
+        log.debug("MQTT Setup gestartet")
 
         while self.client:
             try:
                 if not self.client.isconnected():
-                    debug_print(f"Connecting MQTT to {self.config['server']}:{self.config['port']}")
+                    log.debug(f"Connecting MQTT to {self.config['server']}:{self.config['port']}")
                     if await self.client.connect():
-                        debug_print("MQTT verbunden")
+                        log.info("MQTT verbunden")
                         await self._publish_status()
                     else:
-                        debug_print("MQTT Verbindung fehlgeschlagen, versuche erneut...")
+                        log.debug("MQTT Verbindung fehlgeschlagen, versuche erneut...")
                         await asyncio.sleep(_MQTT_RETRY_DELAY)
                 else:
                     await asyncio.sleep(60)
             except Exception as e:
-                debug_print(f"MQTT Error: {e}")
+                log.error(f"MQTT Error: {e}")
                 await asyncio.sleep(_MQTT_RETRY_DELAY)
     
     async def _conn_handler(self, client):
         """MQTT Connection Handler für Subscriptions"""
-        debug_print("Subscribing to topics")
+        log.debug("Subscribing to topics")
         if self.client:
             for topic in _SUBSCRIBE_TOPICS.values():
-                debug_print(f"Subscribing to topic: {topic}")
+                log.debug(f"Subscribing to topic: {topic}")
                 await self.client.subscribe(topic, _QOS)
     
     def _mqtt_callback(self, topic, msg, retained, properties=None):
         """MQTT Callback Handler"""
         topic_str = topic.decode()
-        debug_print(f"MQTT: topic={topic_str}, msg={msg}")
+        log.debug(f"MQTT: topic={topic_str}, msg={msg}")
         try:
             if topic_str == _SUBSCRIBE_TOPICS['on']:
                 # Validierung hinzufügen
                 if msg in (b"true", b"false"):
                     self.led_controller.on = (msg == b"true")
                 else:
-                    debug_print(f"Invalid on value: {msg}")
+                    log.error(f"Invalid on value: {msg}")
                     return
             elif topic_str == _SUBSCRIBE_TOPICS['rgb']:
                 # Bessere RGB Validierung
@@ -341,13 +373,13 @@ class MQTTManager:
                         if all(0 <= val <= 255 for val in (r, g, b)):
                             self.led_controller.set_color(r, g, b)
                         else:
-                            debug_print(f"RGB values out of range: {r},{g},{b}")
+                            log.debug(f"RGB values out of range: {r},{g},{b}")
                     else:
-                        debug_print(f"Invalid RGB format: {msg}")
+                        log.debug(f"Invalid RGB format: {msg}")
                 except ValueError as e:
-                    debug_print(f"RGB parsing error: {e}")
+                    log.error(f"RGB parsing error: {e}")
         except Exception as e:
-            debug_print(f"MQTT Callback Error: {e}")
+            log.error(f"MQTT Callback Error: {e}")
     
     async def _publish_status(self):
         """Status über MQTT publishen"""
@@ -359,19 +391,18 @@ class MQTTManager:
                     retain=False, qos=_QOS)
                 await self.client.publish(_PUBLISH_TOPICS['on'], 
                     'true' if self.led_controller.on else 'false', retain=False, qos=_QOS)
-                debug_print("MQTT Status published")
+                log.debug("MQTT Status published")
             except Exception as e:
-                debug_print(f"MQTT Publish Error: {e}")
+                log.error(f"MQTT Publish Error: {e}")
 
 
 class FrontendManager:
     """Frontend Management als AsyncIO Task"""
-    def __init__(self, led_controller:LedController, shutdown_callback):
+    def __init__(self, led_controller, timer_manager):
         self.led_controller = led_controller
-        self.timer_manager = TimerManager(
-            callback=shutdown_callback,
-            tick_callback=self.broadcast_state
-        )
+        self.timer_manager = timer_manager
+        # Broadcast State als Tick Callback registrieren
+        self.timer_manager.register_tick_callback(self.broadcast_state)
         self.websocket_clients = set()
         self.app = None
         self._setup_routes()
@@ -381,13 +412,14 @@ class FrontendManager:
             from microdot import Microdot, Response
             from microdot.cors import CORS
             from microdot.websocket import with_websocket
-            
+
+            collect()  # Garbage Collection vor Microdot Import
             self.app = Microdot()
             CORS(self.app, allowed_origins=['*'])
             
             @self.app.route('/')
             async def index(request):
-                debug_print("Route / aufgerufen")
+                log.debug("Route / aufgerufen")
                 try:
                     collect()
                     with open('index.html', 'r', encoding='utf-8') as html_file:
@@ -397,7 +429,7 @@ class FrontendManager:
                     collect()  # Garbage Collection nach HTML-Übertragung
                     return response
                 except Exception as e:
-                    debug_print(f"Fehler beim Laden von index.html: {e}")
+                    log.error(f"Fehler beim Laden von index.html: {e}")
                     collect()  # Auch bei Fehlern aufräumen
                     return Response("Error loading page", status_code=500)
             
@@ -418,8 +450,10 @@ class FrontendManager:
             @self.app.route('/api/save_state', methods=['POST'])
             async def api_save_state(request):
                 try:
-                    self.led_controller.save()
-                    return {"status": "ok"}
+                    if self.led_controller.save():
+                        return {"status": "ok"}
+                    else:
+                        return {"status": "error", "message": "cannot save state"}
                 except Exception as e:
                     return {"status": "error", "message": str(e)}
                 
@@ -431,22 +465,22 @@ class FrontendManager:
                     webrepl.start()
                     return {"status": "ok", "message": "WebREPL started"}
                 except Exception as e:
-                    debug_print(f"WebREPL Error: {e}")
+                    log.error(f"WebREPL Error: {e}")
                     return {"status": "error", "message": str(e)}
             
         except ImportError:
-            debug_print("Microdot nicht verfügbar")
+            log.debug("Microdot nicht verfügbar")
     
     async def _websocket_handler(self, ws):
         """WebSocket Handler"""
         self.websocket_clients.add(ws)
-        debug_print(f"WebSocket verbunden. Aktive: {len(self.websocket_clients)}")
+        log.debug(f"WebSocket verbunden. Aktive: {len(self.websocket_clients)}")
         await ws.send(dumps(self._get_state()))
         
         try:
             while True:
                 message = await ws.receive()
-                debug_print(f"WebSocket Nachricht empfangen: {message}")
+                log.debug(f"WebSocket Nachricht empfangen: {message}")
                 try:
                     data = loads(message)
                     message_type = data.get('type')
@@ -465,7 +499,8 @@ class FrontendManager:
                             if timer_type == 'cancel':
                                 self.timer_manager.stop()
                             else:
-                                self.timer_manager.start(timer_type, data.get("value"))
+                                self.timer_manager.set_time(timer_type, data.get("value"))
+                                self.timer_manager.start()
                     elif message_type == 'rainbow':
                         if not data.get("on", False):
                             self.led_controller.stop_rainbow()
@@ -474,17 +509,12 @@ class FrontendManager:
                                 step=data.get("step", 1),
                                 wait_ms=data.get("wait_ms", 250)
                             )
-                    elif message_type == 'set_default_timer':
-                        if self.timer_manager:
-                            minutes = int(data.get("value", 0))
-                            if minutes > 0:
-                                self.timer_manager.default_timer = minutes * 60
-                    
+
                     await self.broadcast_state()
                 except Exception as e:
-                    debug_print(f"WebSocket Message Error: {e}")
+                    log.error(f"WebSocket Message Error: {e}")
         except Exception as e:
-            debug_print(f"WebSocket Handler Error: {e}")
+            log.error(f"WebSocket Handler Error: {e}")
         finally:
             self.websocket_clients.discard(ws)
     
@@ -496,11 +526,11 @@ class FrontendManager:
                 try:
                     await ws.send(message)
                 except Exception as e:
-                    debug_print(f"WebSocket send failed: {e}")
+                    log.error(f"WebSocket send failed: {e}")
                     disconnected.add(ws)
             self.websocket_clients.difference_update(disconnected)
             if disconnected:
-                debug_print(f"Removed {len(disconnected)} disconnected clients")
+                log.debug(f"Removed {len(disconnected)} disconnected clients")
     
     def _get_state(self):
         """Aktueller State als Dict"""
@@ -516,9 +546,7 @@ class FrontendManager:
         
         if self.timer_manager:
             state["timer_active"] = self.timer_manager.active
-            state["timer_type"] = self.timer_manager.timer_type
             state["timer_remaining"] = self.timer_manager.remaining_time
-            state["default_timer"] = self.timer_manager.default_timer // 60
         else:
             state["timer_active"] = False
             state["timer_type"] = None
@@ -530,12 +558,7 @@ class FrontendManager:
     async def server_task(self):
         """Web Server starten"""
         if self.app:
-            await self.app.start_server(host='0.0.0.0', port=80, debug=bool(_DEBUG))
-    
-    async def start_timer_task(self):
-        """Timer Task starten"""
-        if self.timer_manager:
-            await self.timer_manager.start_task()
+            await self.app.start_server(host='0.0.0.0', port=80, debug=log.level == logging.DEBUG)
 
 def shutdown(led_controller):
     led_controller.save()
@@ -547,46 +570,55 @@ def shutdown(led_controller):
     deepsleep()
 
 async def main():
-    debug_print("=== LED Controller gestartet ===")
+    log.debug("=== LED Controller gestartet ===")
     
     led_controller = LedController(NP, (config.red, config.green, config.blue))
     led_controller.on = True
-    frontend_manager = FrontendManager(led_controller, lambda: shutdown(led_controller))
-    mqtt_manager = MQTTManager(
-        led_controller,
-        _MQTT_SERVER,
-        _MQTT_PORT,
-        ) if _MQTT_SERVER else None
+    tasks = []
+
+    timer_manager = TimerManager()
+    if _DEFAULT_TIMER > 0:
+        timer_manager.set_time('delay', _DEFAULT_TIMER)
+        timer_manager.register_timeout_callback(lambda: shutdown(led_controller))
+        tasks.append(timer_manager.start())
+        log.debug(f"Default Timer gestartet: {_DEFAULT_TIMER} Minuten")
+
+    local_ip = await setup_wifi(config.wifi_ssid, config.wifi_password, _HOSTNAME)
     
-    tasks = [
-        asyncio.create_task(frontend_manager.server_task()),
-        asyncio.create_task(frontend_manager.start_timer_task()),
-    ]
-    if mqtt_manager:
-        tasks.append(asyncio.create_task(mqtt_manager.mqtt_task()))
+    log.info("=== System bereit ===")
     
-    debug_print("=== System bereit ===")
+    if local_ip:
+        frontend_manager = FrontendManager(led_controller, timer_manager)
+        mqtt_manager = MQTTManager(
+            led_controller,
+            _MQTT_SERVER,
+            _MQTT_PORT,
+            ) if _MQTT_SERVER else None
+        
+        tasks.append(asyncio.create_task(frontend_manager.server_task()))
+
+        if mqtt_manager:
+            tasks.append(asyncio.create_task(mqtt_manager.mqtt_task()))
+    
+    else:
+        log.debug("Keine WLAN-Verbindung, starte LED Controller ohne Webserver und MQTT")
+
     try:
         await asyncio.gather(*tasks)
     except KeyboardInterrupt:
-        debug_print("\nBeende Programm...")
-    except Exception:
-        frontend_manager.websocket_clients.clear()
+        log.debug("\nBeende Programm...")
+    finally:
         led_controller.shutdown()
 
 if __name__ == "__main__":
     try:
         if reset_cause() == DEEPSLEEP_RESET:
-            debug_print("Weckung aus Deep Sleep")
-        local_ip = setup_wifi(config.wifi_ssid, config.wifi_password, _HOSTNAME)
-        if not local_ip:
-            debug_print("Fehler: Keine WLAN-Verbindung!")
-            raise Exception('no wifi')
+            log.debug("Weckung aus Deep Sleep")
         asyncio.run(main())
     except KeyboardInterrupt:
-        debug_print("Programm beendet")
+        log.debug("Programm beendet")
     except Exception as e:
-        debug_print(f"Kritischer Fehler: {e}")
+        log.error(f"Kritischer Fehler: {e}")
     finally:
         collect()
 
