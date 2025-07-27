@@ -119,9 +119,10 @@ class LedController:
 
     def shutdown(self):
         self.stop_rainbow()
-        M = min(max(self.r, self.g, self.b),1)
+        M = max(self.r, self.g, self.b, 1)
         for i in reversed(range(M)):
             self._update_led((self.r*i//M, self.g*i//M, self.b*i//M))
+            time.sleep(0.001)
         self.on = False
 
     def save(self, path='config.py'):
@@ -558,6 +559,7 @@ class FrontendManager:
     async def server_task(self):
         """Web Server starten"""
         if self.app:
+            log.info("Web Server gestartet")
             await self.app.start_server(host='0.0.0.0', port=80, debug=log.level == logging.DEBUG)
 
 def shutdown(led_controller):
