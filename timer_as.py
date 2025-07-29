@@ -43,7 +43,7 @@ class TimerManager:
         except Exception as e:
             log.debug("Timer error: %s", e)
     
-    def start(self):
+    def start(self) -> asyncio.Task:
         """Timer Task starten"""
         if self.remaining_time <= 0:
             log.debug("Timer: Keine Zeit konfiguriert")

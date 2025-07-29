@@ -1,8 +1,13 @@
 import asyncio
 import logging
 from gc import collect
-
 from neopixel import NeoPixel
+
+from mqtt_as import MQTTClient
+from mqtt_as import config as mqtt_config
+
+_MQTT_RETRY_DELAY = const(5)
+_QOS = const(0)
 
 log:logging.Logger = logging.getLogger(__name__)
 
@@ -152,3 +157,102 @@ class NPController:
         finally:
             self.rainbow = None
             log.debug("Rainbow Task beendet")
+
+
+# MQTT Topics
+_PUBLISH_TOPICS = {
+    'on': 'led/on',
+    'rgb': 'led/color', 
+    'status': 'led/status',
+}
+
+_SUBSCRIBE_TOPICS = {
+    'on': 'led/SetOn',
+    'rgb': 'led/SetColor',
+}
+
+class MQTTManager:
+    """MQTT Management als AsyncIO Task"""
+    def __init__(self, led_controller, ssid, wifi_pw, server=None, port=1883):
+        self.led_controller = led_controller
+        self.config = mqtt_config
+        self.client = None
+        self.config.update({
+            'ssid': ssid,
+            'wifi_pw': wifi_pw,
+            'server': server,
+            'port': port,
+            'will': (_PUBLISH_TOPICS['status'], 'offline', True, 1),
+        })
+        self.config['subs_cb'] = self._mqtt_callback
+        self.config['connect_coro'] = self._conn_handler
+        self.client = MQTTClient(self.config)
+    
+    async def mqtt_task(self):
+        """MQTT Client setup und Verbindungs-Task"""
+        log.debug("MQTT Setup gestartet")
+
+        while True:
+            try:
+                if not self.client.isconnected():
+                    log.debug("Connecting MQTT to %s:%d", self.config['server'], self.config['port'])
+                    if await self.client.connect():
+                        log.info("MQTT verbunden")
+                        await self.publish_status()
+                    else:
+                        log.debug("MQTT Verbindung fehlgeschlagen, versuche erneut...")
+                        await asyncio.sleep(_MQTT_RETRY_DELAY)
+                else:
+                    await asyncio.sleep(60)
+            except Exception as e:
+                log.error("MQTT Error: %s", e)
+                await asyncio.sleep(_MQTT_RETRY_DELAY)
+    
+    async def _conn_handler(self, client):
+        """MQTT Connection Handler für Subscriptions"""
+        log.debug("Subscribing to topics")
+        for topic in _SUBSCRIBE_TOPICS.values():
+            log.debug("Subscribing to topic: %s", topic)
+            await self.client.subscribe(topic, _QOS)
+    
+    def _mqtt_callback(self, topic, msg, retained, properties=None):
+        """MQTT Callback Handler"""
+        topic_str = topic.decode()
+        log.debug("MQTT: topic=%s, msg=%s", topic_str, msg)
+        try:
+            if topic_str == _SUBSCRIBE_TOPICS['on']:
+                # Validierung hinzufügen
+                if msg in (b"true", b"false"):
+                    self.led_controller.on = (msg == b"true")
+                else:
+                    log.error("Invalid on value: %s", msg)
+                    return
+            elif topic_str == _SUBSCRIBE_TOPICS['rgb']:
+                # Bessere RGB Validierung
+                try:
+                    values = msg.decode().split(',')
+                    if len(values) == 3:
+                        r, g, b = map(int, values)
+                        if all(0 <= val <= 255 for val in (r, g, b)):
+                            asyncio.create_task(self.led_controller.set_color(r, g, b))
+                        else:
+                            log.debug("RGB values out of range: %d,%d,%d", r, g, b)
+                    else:
+                        log.debug("Invalid RGB format: %s", msg)
+                except ValueError as e:
+                    log.error("RGB parsing error: %s", e)
+        except Exception as e:
+            log.error("MQTT Callback Error: %s", e)
+    
+    async def publish_status(self, *args, **kwargs):
+        """Status über MQTT publishen"""
+        try:
+            await self.client.publish(_PUBLISH_TOPICS['status'], 'online', retain=False, qos=_QOS)
+            await self.client.publish(_PUBLISH_TOPICS['rgb'], 
+                f'{self.led_controller.r},{self.led_controller.g},{self.led_controller.b}', 
+                retain=False, qos=_QOS)
+            await self.client.publish(_PUBLISH_TOPICS['on'], 
+                'true' if self.led_controller.on else 'false', retain=False, qos=_QOS)
+            log.debug("MQTT Status published")
+        except Exception as e:
+            log.error("MQTT Publish Error: %s", e)

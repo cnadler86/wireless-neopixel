@@ -130,7 +130,7 @@ class FrontendManager:
         finally:
             self.websocket_clients.discard(ws)
     
-    async def broadcast_state(self):
+    async def broadcast_state(self, *args, **kwargs):
         if self.websocket_clients:
             message = dumps(self._get_state())
             disconnected = set()
