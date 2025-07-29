@@ -25,12 +25,12 @@ LOG_LEVEL = logging.DEBUG
 logging.basicConfig(level=LOG_LEVEL)
 log = logging.getLogger(__name__)
 
-_HOSTNAME = getattr(config, 'hostname', "")
-_WIFI_SSID = getattr(config, 'wifi_ssid', '')
-_WIFI_PASSWORD = getattr(config, 'wifi_password', '')
+_HOSTNAME = getattr(config, 'hostname', 'wireless-neopixel')
+_SSID = getattr(config, 'wifi_ssid', '')
+_WIFI_PW = getattr(config, 'wifi_password', '')
 _DEFAULT_TIMER = getattr(config, 'default_timer', const(15)) # Default Timer in Minuten
 
-_MQTT_SERVER = getattr(config, 'mqtt_server', None)
+_MQTT_BROKER = getattr(config, 'mqtt_server', None)
 _MQTT_PORT = getattr(config, 'mqtt_port', const(1883))
 
 sta = WLAN(STA_IF)
@@ -56,6 +56,11 @@ async def setup_wifi(ssid, password, host_str=''):
         return None
     finally:
         collect()
+
+async def rainbow_freq(npc: NPController):
+    if npc.rainbow_active:
+        freq(BASE_FREQ)
+        log.debug("set frequency to %d", BASE_FREQ)
 
 async def main():
     log.debug("=== LED Controller gestartet ===")
@@ -85,13 +90,13 @@ async def main():
         log.info("=== System bereit ===")
         print(mem_info())
 
-        local_ip = await setup_wifi(_WIFI_SSID, _WIFI_PASSWORD, _HOSTNAME)
+        local_ip = await setup_wifi(_SSID, _WIFI_PW, _HOSTNAME)
         if local_ip:
             frontend_manager = FrontendManager(led_controller, timer_manager)
             tasks.append(asyncio.create_task(frontend_manager.server_task()))
             
-            if _MQTT_SERVER:
-                mqtt_manager = MQTTManager(led_controller, _WIFI_SSID,_WIFI_PASSWORD,_MQTT_SERVER, _MQTT_PORT)
+            if _MQTT_BROKER:
+                mqtt_manager = MQTTManager(led_controller, _SSID,_WIFI_PW,_MQTT_BROKER, _MQTT_PORT)
                 led_controller.register_callback(mqtt_manager.publish_status)
                 tasks.append(asyncio.create_task(mqtt_manager.mqtt_task()))
 

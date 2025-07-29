@@ -116,9 +116,7 @@ class FrontendManager:
                     elif message_type == 'rainbow':
                         if not data.get("on", False):
                             await self.led_controller.stop_rainbow()
-                            freq(BASE_FREQ//2)
                         else:
-                            freq(BASE_FREQ)
                             await self.led_controller.start_rainbow(
                                 step=data.get("step", 1),
                                 wait_ms=data.get("wait_ms", 250)

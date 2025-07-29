@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from gc import collect
+from micropython import const
 from neopixel import NeoPixel
 
 from mqtt_as import MQTTClient
@@ -44,7 +45,7 @@ class NPController:
         """Alle registrierten Callbacks ausführen"""
         tasks = []
         for cb in self._set_cb:
-            tasks.append(asyncio.create_task(cb(self.r, self.g, self.b)))
+            tasks.append(asyncio.create_task(cb(self)))
         return await asyncio.gather(*tasks) if tasks else None
 
     def _val_color(self, value):
@@ -176,7 +177,6 @@ class MQTTManager:
     def __init__(self, led_controller, ssid, wifi_pw, server=None, port=1883):
         self.led_controller = led_controller
         self.config = mqtt_config
-        self.client = None
         self.config.update({
             'ssid': ssid,
             'wifi_pw': wifi_pw,
@@ -189,8 +189,7 @@ class MQTTManager:
         self.client = MQTTClient(self.config)
     
     async def mqtt_task(self):
-        """MQTT Client setup und Verbindungs-Task"""
-        log.debug("MQTT Setup gestartet")
+        log.debug("MQTT task gestartet")
 
         while True:
             try:
@@ -209,21 +208,20 @@ class MQTTManager:
                 await asyncio.sleep(_MQTT_RETRY_DELAY)
     
     async def _conn_handler(self, client):
-        """MQTT Connection Handler für Subscriptions"""
         log.debug("Subscribing to topics")
         for topic in _SUBSCRIBE_TOPICS.values():
             log.debug("Subscribing to topic: %s", topic)
             await self.client.subscribe(topic, _QOS)
+            await self.publish_status()
     
     def _mqtt_callback(self, topic, msg, retained, properties=None):
-        """MQTT Callback Handler"""
         topic_str = topic.decode()
         log.debug("MQTT: topic=%s, msg=%s", topic_str, msg)
         try:
             if topic_str == _SUBSCRIBE_TOPICS['on']:
                 # Validierung hinzufügen
                 if msg in (b"true", b"false"):
-                    self.led_controller.on = (msg == b"true")
+                    asyncio.create_task(self.led_controller.set_on(msg == b"true"))
                 else:
                     log.error("Invalid on value: %s", msg)
                     return
