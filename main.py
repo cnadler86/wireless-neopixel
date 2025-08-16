@@ -13,6 +13,7 @@ NP.write()
 
 import asyncio
 import logging
+import ntptime
 
 from gc import collect
 from machine import deepsleep
@@ -49,6 +50,7 @@ async def setup_wifi(ssid, password, host_str=''):
             await asyncio.sleep(1)
         local_ip = sta.ifconfig()[0]
         sta.config(pm=sta.PM_POWERSAVE)
+        ntptime.settime()
         log.info("WLAN verbunden: http://%s", local_ip)
         return local_ip
     except Exception as e:
@@ -57,16 +59,24 @@ async def setup_wifi(ssid, password, host_str=''):
     finally:
         collect()
 
+FREQ_SET = False
 async def rainbow_freq(npc: NPController):
-    if npc.rainbow_active:
+    global FREQ_SET
+    if npc.rainbow_active and not FREQ_SET:
         freq(BASE_FREQ)
+        FREQ_SET = True
         log.debug("set frequency to %d", BASE_FREQ)
+    elif not npc.rainbow_active and FREQ_SET:
+        freq(BASE_FREQ // 2)
+        FREQ_SET = False
+        log.debug("set frequency to %d", BASE_FREQ // 2)
 
 async def main():
     log.debug("=== LED Controller gestartet ===")
     
     led_controller = NPController(NP)
     led_controller.on = True
+    led_controller.register_callback(rainbow_freq)
 
     async def shutdown():
         try:
@@ -96,7 +106,7 @@ async def main():
             tasks.append(asyncio.create_task(frontend_manager.server_task()))
             
             if _MQTT_BROKER:
-                mqtt_manager = MQTTManager(led_controller, _SSID,_WIFI_PW,_MQTT_BROKER, _MQTT_PORT)
+                mqtt_manager = MQTTManager(led_controller, _SSID, _WIFI_PW, _MQTT_BROKER, _MQTT_PORT)
                 led_controller.register_callback(mqtt_manager.publish_status)
                 tasks.append(asyncio.create_task(mqtt_manager.mqtt_task()))
 

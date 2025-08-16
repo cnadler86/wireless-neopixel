@@ -89,6 +89,7 @@ class FrontendManager:
         self.websocket_clients.add(ws)
         log.info("WebSocket verbunden. Aktive: %d", len(self.websocket_clients))
         await ws.send(dumps(self._get_state()))
+        controller = self.led_controller
         try:
             while True:
                 message = await ws.receive()
@@ -98,12 +99,12 @@ class FrontendManager:
                     message_type = data.get('type')
                     
                     if message_type == 'toggle':
-                        await self.led_controller.set_on(not self.led_controller.on)
+                        await controller.set_on(not controller.on)
                     elif message_type == 'rgb':
-                        await self.led_controller.set_color(
-                            data.get("r", self.led_controller.r),
-                            data.get("g", self.led_controller.g),
-                            data.get("b", self.led_controller.b)
+                        await controller.set_color(
+                            data.get("r", controller.r),
+                            data.get("g", controller.g),
+                            data.get("b", controller.b)
                         )
                     elif message_type == 'timer':
                         timer_type = data.get("timer_type")
@@ -115,12 +116,16 @@ class FrontendManager:
                         await self.broadcast_state()
                     elif message_type == 'rainbow':
                         if not data.get("on", False):
-                            await self.led_controller.stop_rainbow()
+                            await controller.stop_rainbow()
                         else:
-                            await self.led_controller.start_rainbow(
-                                step=data.get("step", 1),
-                                wait_ms=data.get("wait_ms", 250)
-                            )
+                            if not controller.rainbow_active:
+                                await controller.start_rainbow(
+                                    step=data.get("step", 1),
+                                    wait_ms=data.get("wait_ms", 250)
+                                    )
+                            else:
+                                controller.rainbow_step = data.get("step", controller.rainbow_step)
+                                controller.rainbow_wait_ms = data.get("wait_ms", controller.rainbow_wait_ms)
                 except Exception as e:
                     log.error("WebSocket msg error: %s", e)
         except Exception as e:

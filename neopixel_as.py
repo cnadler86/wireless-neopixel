@@ -18,6 +18,7 @@ class NPController:
         self.r, self.g, self.b = np[0]
         self.on = False if np[0] == (0, 0, 0) else True
         self._set_cb = []
+        self._lock = asyncio.Lock()
         self.rainbow = None
         self.rainbow_step = 1
         self.rainbow_wait_ms = 250
@@ -33,7 +34,7 @@ class NPController:
     
     async def set_color(self, r, g, b):
         await self.stop_rainbow()
-        self._set_color(r, g, b)
+        await self._set_color(r, g, b)
         await self._run_cbs()
     
     def register_callback(self, callback):
@@ -51,19 +52,20 @@ class NPController:
     def _val_color(self, value):
         return max(0, min(255, value))
 
-    def _set_color(self, r, g, b):
-        self.r = self._val_color(r)
-        self.g = self._val_color(g)
-        self.b = self._val_color(b)
-        self._update_led()
+    async def _set_color(self, r, g, b):
+        async with self._lock:
+            self.r = self._val_color(r)
+            self.g = self._val_color(g)
+            self.b = self._val_color(b)
+            self._update_led()
 
     async def start_rainbow(self, step=1, wait_ms=250):
         """Startet den Regenbogen-Effekt"""
-        self.rainbow_step = max(1, min(36, step))
-        self.rainbow_wait_ms = max(100, min(1000, wait_ms))
-        self.rainbow_start_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
-        self.rainbow = asyncio.create_task(self._rainbow_task())
-        log.debug("Regenbogen gestartet: Step=%d, Wait=%dms", self.rainbow_step, self.rainbow_wait_ms)
+        self.rainbow_step = max(1, min(30, step))
+        self.rainbow_wait_ms = max(50, min(1000, wait_ms))
+        if not self.rainbow_active:
+            self.rainbow = asyncio.create_task(self._rainbow_task())
+            log.debug("Regenbogen gestartet: Step=%d, Wait=%dms", self.rainbow_step, self.rainbow_wait_ms)
         await self._run_cbs()
         return self.rainbow
 
@@ -151,7 +153,7 @@ class NPController:
         try:
             rainbow_pos = self._rgb_to_wheel_pos(self.r, self.g, self.b)
             while self.rainbow:
-                self._set_color(*self._wheel_to_rgb(rainbow_pos))
+                await self._set_color(*self._wheel_to_rgb(rainbow_pos))
                 rainbow_pos = (rainbow_pos + self.rainbow_step) % 256
                 collect()
                 await asyncio.sleep_ms(self.rainbow_wait_ms)
