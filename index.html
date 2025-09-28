@@ -179,7 +179,7 @@
                     <h4 style="margin: 0 0 10px 0; font-size: 14px; color: #495057;">🌈 Rainbow Settings</h4>
                     <div class="slider-group">
                         <label>Speed: <span id="stepValue" class="slider-value">1</span></label>
-                        <input type="range" id="rainbowStep" min="1" max="30" value="1" oninput="updateRainbowStep(this.value)">
+                        <input type="range" id="rainbowStep" min="1" max="36" value="1" oninput="updateRainbowStep(this.value)">
                     </div>
                     <div class="slider-group">
                         <label>Delay: <span id="waitValue" class="slider-value">250</span>ms</label>
@@ -253,9 +253,12 @@
         // WebSocket connection
         function connectWebSocket() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+            const wsUrl = `${protocol}//${window.location.host}/ws`;
+            console.log('Connecting to WebSocket:', wsUrl);
+            ws = new WebSocket(wsUrl);
             
             ws.onopen = function() {
+                console.log('WebSocket connection established');
                 document.getElementById('connectionStatus').textContent = 'Connected';
                 document.getElementById('connectionStatus').className = 'status-indicator status-online';
             };
@@ -265,13 +268,15 @@
                 updateUI();
             };
             
-            ws.onclose = function() {
+            ws.onclose = function(event) {
+                console.log('WebSocket closed:', event.code, event.reason);
                 document.getElementById('connectionStatus').textContent = 'Disconnected - Reconnecting...';
                 document.getElementById('connectionStatus').className = 'status-indicator status-offline';
                 setTimeout(connectWebSocket, 1000);
             };
             
-            ws.onerror = function() {
+            ws.onerror = function(error) {
+                console.error('WebSocket error:', error);
                 document.getElementById('connectionStatus').textContent = 'Connection Error';
                 document.getElementById('connectionStatus').className = 'status-indicator status-offline';
             };

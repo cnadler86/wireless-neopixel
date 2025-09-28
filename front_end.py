@@ -26,27 +26,25 @@ class FrontendManager:
 
     def _setup_routes(self):
         try:
+            log.debug("Starte Route-Setup...")
             self.app = Microdot()
             
             @self.app.route('/')
             async def index(request):
                 log.debug("Index aufgerufen")
                 try:
-                    collect()
-                    with open('index.html', 'r', encoding='utf-8') as html_file:
-                        html = html_file.read()
-                    response = Response(html, headers={'Content-Type': 'text/html'})
-                    del html
-                    return response
+                    return Response.send_file('index.html')
                 except Exception as e:
                     log.error("Error loading page: %s", e)
                     return Response(f"Error loading page {e}", status_code=500)
                 finally:
                     collect()
             
+            log.debug("Registriere WebSocket Route...")
             @self.app.route('/ws')
             @with_websocket
             async def websocket_handler(request, ws):
+                log.debug("WebSocket Route aufgerufen")
                 return await self._websocket_handler(ws)
             
             @self.app.route('/api/status')
@@ -86,17 +84,29 @@ class FrontendManager:
     
     async def _websocket_handler(self, ws):
         """WebSocket Handler"""
-        self.websocket_clients.add(ws)
-        log.info("WebSocket verbunden. Aktive: %d", len(self.websocket_clients))
-        await ws.send(dumps(self._get_state()))
-        controller = self.led_controller
         try:
+            log.debug("WebSocket Verbindungsversuch...")
+            self.websocket_clients.add(ws)
+            log.info("WebSocket verbunden. Aktive: %d", len(self.websocket_clients))
+            collect()  # Speicher freigeben nach Verbindungsaufbau
+            
+            # Initial State senden
+            log.debug("Bereite initialen State vor...")
+            state = self._get_state()
+            state_json = dumps(state)
+            log.debug("Sende initialen State: %s", state_json)
+            await ws.send(state_json)
+            collect()  # Speicher nach JSON-Operationen freigeben
+            
+            controller = self.led_controller
             while True:
+                log.debug("Warte auf neue Nachricht...")
                 message = await ws.receive()
-                log.debug("WebSocket msg: %s", message)
+                log.debug("WebSocket Nachricht empfangen: %s", message)
                 try:
                     data = loads(message)
                     message_type = data.get('type')
+                    log.debug("Verarbeite Nachricht Typ: %s", message_type)
                     
                     if message_type == 'toggle':
                         await controller.set_on(not controller.on)
@@ -135,17 +145,30 @@ class FrontendManager:
     
     async def broadcast_state(self, *args, **kwargs):
         if self.websocket_clients:
-            message = dumps(self._get_state())
-            disconnected = set()
-            for ws in list(self.websocket_clients):  # Copy erstellen
-                try:
-                    await ws.send(message)
-                except Exception as e:
-                    log.error("WebSocket send failed: %s", e)
-                    disconnected.add(ws)
-            self.websocket_clients.difference_update(disconnected)
-            if disconnected:
-                log.debug("Removed %d clients", len(disconnected))
+            try:
+                log.debug("Broadcast State vorbereiten...")
+                state = self._get_state()
+                message = dumps(state)
+                log.debug("State erstellt, Message: %s", message)
+                disconnected = set()
+                
+                # Clients einzeln benachrichtigen und Fehler behandeln
+                for ws in list(self.websocket_clients):
+                    try:
+                        log.debug("Sende an Client...")
+                        await ws.send(message)
+                    except Exception as e:
+                        log.error("WebSocket send failed: %s", e)
+                        disconnected.add(ws)
+                
+                # Getrennte Clients entfernen
+                if disconnected:
+                    self.websocket_clients.difference_update(disconnected)
+                    log.debug("Removed %d clients", len(disconnected))
+                    
+                collect()  # Speicher nach Broadcast freigeben
+            except Exception as e:
+                log.error("Broadcast error: %s", e)
     
     def _get_state(self):
         """Aktueller State als Dict"""
@@ -164,5 +187,10 @@ class FrontendManager:
     async def server_task(self):
         """Web Server starten"""
         if self.app:
-            log.info("Web Server gestartet")
-            await self.app.start_server(port=80, debug = log.level==logging.DEBUG)
+            log.debug("Starte Web Server...")
+            try:
+                log.info("Web Server gestartet")
+                await self.app.start_server(port=80, debug = log.level==logging.DEBUG)
+            except Exception as e:
+                log.error("Server Start Fehler: %s", e)
+                raise

@@ -50,6 +50,7 @@ async def setup_wifi(ssid, password, host_str=''):
             await asyncio.sleep(1)
         local_ip = sta.ifconfig()[0]
         sta.config(pm=sta.PM_POWERSAVE)
+        ntptime.host = sta.ifconfig()[2]
         ntptime.settime()
         log.info("WLAN verbunden: http://%s", local_ip)
         return local_ip
