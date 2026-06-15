@@ -37,8 +37,6 @@ class FrontendManager:
                 except Exception as e:
                     log.error("Error loading page: %s", e)
                     return Response(f"Error loading page {e}", status_code=500)
-                finally:
-                    collect()
             
             log.debug("Registriere WebSocket Route...")
             @self.app.route('/ws')
@@ -53,7 +51,8 @@ class FrontendManager:
             
             @self.app.route('/api/toggle', methods=['POST'])
             async def api_toggle(request):
-                self.led_controller.on = not self.led_controller.on
+                # set_on() löst die Callbacks aus (Broadcast an alle Clients + MQTT)
+                await self.led_controller.set_on(not self.led_controller.on)
                 return {"status": "ok", "on": self.led_controller.on}
             
             @self.app.route('/api/save_state', methods=['POST'])
@@ -78,7 +77,11 @@ class FrontendManager:
                     return {"status": "error", "message": str(e)}
                 finally:
                     collect()
-            
+
+            # File-Manager-Routen (/files, /api/files, /api/upload, ...) registrieren
+            from file_manager import setup_file_routes
+            setup_file_routes(self.app)
+
         except ImportError:
             log.error("Microdot nicht verfügbar")
     
@@ -88,16 +91,14 @@ class FrontendManager:
             log.debug("WebSocket Verbindungsversuch...")
             self.websocket_clients.add(ws)
             log.info("WebSocket verbunden. Aktive: %d", len(self.websocket_clients))
-            collect()  # Speicher freigeben nach Verbindungsaufbau
-            
+
             # Initial State senden
             log.debug("Bereite initialen State vor...")
             state = self._get_state()
             state_json = dumps(state)
             log.debug("Sende initialen State: %s", state_json)
             await ws.send(state_json)
-            collect()  # Speicher nach JSON-Operationen freigeben
-            
+
             controller = self.led_controller
             while True:
                 log.debug("Warte auf neue Nachricht...")
@@ -165,8 +166,6 @@ class FrontendManager:
                 if disconnected:
                     self.websocket_clients.difference_update(disconnected)
                     log.debug("Removed %d clients", len(disconnected))
-                    
-                collect()  # Speicher nach Broadcast freigeben
             except Exception as e:
                 log.error("Broadcast error: %s", e)
     

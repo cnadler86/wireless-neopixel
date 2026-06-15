@@ -15,16 +15,21 @@ import asyncio
 import logging
 import ntptime
 
-from gc import collect
+from gc import collect, threshold, mem_alloc, mem_free
 from machine import deepsleep
 from network import STA_IF, WLAN, hostname
 from front_end import FrontendManager
 from neopixel_as import NPController, MQTTManager
 from timer_as import TimerManager
 
-LOG_LEVEL = logging.DEBUG
+LOG_LEVEL = logging.INFO  # DEBUG nur zur Fehlersuche - kostet in heißen Schleifen CPU/RAM
 logging.basicConfig(level=LOG_LEVEL)
 log = logging.getLogger(__name__)
+
+# GC einmalig konfigurieren statt in heißen Schleifen manuell zu sammeln:
+# automatischer GC, sobald nach dem letzten Sammeln ~3/4 des freien Speichers belegt wurde.
+collect()
+threshold(mem_free() // 4 + mem_alloc())
 
 _HOSTNAME = getattr(config, 'hostname', 'wireless-neopixel')
 _SSID = getattr(config, 'wifi_ssid', '')

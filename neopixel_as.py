@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from gc import collect
 from micropython import const
 from neopixel import NeoPixel
 
@@ -9,6 +8,7 @@ from mqtt_as import config as mqtt_config
 
 _MQTT_RETRY_DELAY = const(5)
 _QOS = const(0)
+_PUBLISH_COALESCE_MS = const(200)  # schnelle Statusänderungen zu einem Publish zusammenfassen
 
 log:logging.Logger = logging.getLogger(__name__)
 
@@ -81,7 +81,6 @@ class NPController:
         M = max(self.r, self.g, self.b, 1)
         for i in reversed(range(M)):
             self._update_led((self.r*i//M, self.g*i//M, self.b*i//M))
-            collect()
             await asyncio.sleep_ms(12)
         self.on = False
 
@@ -120,8 +119,7 @@ class NPController:
                          self._val_color(color[2]))
         else:
             color = (0, 0, 0)
-        for i in range(len(self.np)):
-            self.np[i] = color
+        self.np.fill(color)
         self.np.write()
         log.debug("LED Farbe gesetzt: %s", color)
     
@@ -155,7 +153,6 @@ class NPController:
             while self.rainbow:
                 await self._set_color(*self._wheel_to_rgb(rainbow_pos))
                 rainbow_pos = (rainbow_pos + self.rainbow_step) % 256
-                collect()
                 await asyncio.sleep_ms(self.rainbow_wait_ms)
         finally:
             self.rainbow = None
@@ -189,6 +186,7 @@ class MQTTManager:
         self.config['subs_cb'] = self._mqtt_callback
         self.config['connect_coro'] = self._conn_handler
         self.client = MQTTClient(self.config)
+        self._pub_pending = False
     
     async def mqtt_task(self):
         log.debug("MQTT task gestartet")
@@ -245,13 +243,33 @@ class MQTTManager:
             log.error("MQTT Callback Error: %s", e)
     
     async def publish_status(self, *args, **kwargs):
-        """Status über MQTT publishen"""
+        """Status-Publish anstoßen - schnelle Aufrufe werden zusammengefasst.
+
+        Wird als Callback bei jeder Statusänderung aufgerufen (z.B. beim Ziehen
+        am Color-Picker). Statt jedes Mal zu senden, planen wir einen einzigen
+        Publish nach kurzer Verzögerung; weitere Aufrufe in diesem Fenster werden
+        ignoriert und der dann aktuelle Stand wird gesendet.
+        """
+        if self._pub_pending:
+            return
+        self._pub_pending = True
+        asyncio.create_task(self._publish_after_delay())
+
+    async def _publish_after_delay(self):
+        try:
+            await asyncio.sleep_ms(_PUBLISH_COALESCE_MS)
+        finally:
+            self._pub_pending = False
+        await self._do_publish()
+
+    async def _do_publish(self):
+        """Aktuellen Status über MQTT publishen"""
         try:
             await self.client.publish(_PUBLISH_TOPICS['status'], 'online', retain=False, qos=_QOS)
-            await self.client.publish(_PUBLISH_TOPICS['rgb'], 
-                f'{self.led_controller.r},{self.led_controller.g},{self.led_controller.b}', 
+            await self.client.publish(_PUBLISH_TOPICS['rgb'],
+                f'{self.led_controller.r},{self.led_controller.g},{self.led_controller.b}',
                 retain=False, qos=_QOS)
-            await self.client.publish(_PUBLISH_TOPICS['on'], 
+            await self.client.publish(_PUBLISH_TOPICS['on'],
                 'true' if self.led_controller.on else 'false', retain=False, qos=_QOS)
             log.debug("MQTT Status published")
         except Exception as e:

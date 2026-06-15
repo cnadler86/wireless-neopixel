@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <title>File Manager</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
+        .container { max-width: 600px; margin: 0 auto; background: #fff; padding: 20px;
+            border-radius: 15px; box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
+        h1 { text-align: center; margin: 0 0 15px; }
+        .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 15px; flex-wrap: wrap; }
+        button { padding: 8px 12px; font-size: 13px; border: none; border-radius: 6px;
+            cursor: pointer; color: #fff; }
+        .btn-primary { background: #007bff; }
+        .btn-danger { background: #dc3545; }
+        .btn-warn { background: #fd7e14; }
+        .btn-link { background: #6c757d; }
+        ul { list-style: none; padding: 0; margin: 0; }
+        li { display: flex; align-items: center; gap: 10px; padding: 10px;
+            border-bottom: 1px solid #eee; }
+        li:hover { background: #f8f9fa; }
+        .name { flex: 1; font-family: monospace; word-break: break-all; }
+        .name.dir { font-weight: bold; }
+        .size { color: #6c757d; font-size: 12px; min-width: 70px; text-align: right; }
+        .file-actions a, .file-actions button { font-size: 12px; padding: 4px 8px; }
+        a.dl { color: #007bff; text-decoration: none; }
+        #status { margin-top: 12px; padding: 8px; border-radius: 6px; text-align: center;
+            font-size: 13px; display: none; }
+        .ok { background: #d4edda; color: #155724; }
+        .err { background: #f8d7da; color: #721c24; }
+        #drop { border: 2px dashed #ced4da; border-radius: 8px; padding: 15px; text-align: center;
+            color: #6c757d; margin-bottom: 15px; font-size: 13px; }
+        #drop.hover { border-color: #007bff; color: #007bff; background: #f0f7ff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📁 File Manager</h1>
+        <div class="bar">
+            <button class="btn-primary" onclick="document.getElementById('fileInput').click()">Datei hochladen</button>
+            <input type="file" id="fileInput" multiple style="display:none">
+            <button class="btn-link" onclick="loadFiles()">Aktualisieren</button>
+            <button class="btn-warn" onclick="reboot()">Board neustarten</button>
+            <a href="/" style="margin-left:auto;color:#007bff;">← Steuerung</a>
+        </div>
+        <div id="drop">Dateien hierher ziehen zum Hochladen</div>
+        <ul id="fileList"></ul>
+        <div id="status"></div>
+    </div>
+
+    <script>
+        const status = document.getElementById('status');
+        function showStatus(msg, ok) {
+            status.textContent = msg;
+            status.className = ok ? 'ok' : 'err';
+            status.style.display = 'block';
+            setTimeout(() => { status.style.display = 'none'; }, 4000);
+        }
+
+        function fmtSize(n) {
+            if (n < 1024) return n + ' B';
+            if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+            return (n / 1048576).toFixed(1) + ' MB';
+        }
+
+        async function loadFiles() {
+            try {
+                const res = await fetch('/api/files');
+                const data = await res.json();
+                const ul = document.getElementById('fileList');
+                ul.innerHTML = '';
+                for (const f of data.files) {
+                    const li = document.createElement('li');
+                    const name = document.createElement('span');
+                    name.className = 'name' + (f.dir ? ' dir' : '');
+                    name.textContent = (f.dir ? '📂 ' : '📄 ') + f.name;
+                    const size = document.createElement('span');
+                    size.className = 'size';
+                    size.textContent = f.dir ? '' : fmtSize(f.size);
+                    const actions = document.createElement('span');
+                    actions.className = 'file-actions';
+                    if (!f.dir) {
+                        const a = document.createElement('a');
+                        a.className = 'dl';
+                        a.href = '/api/download/' + encodeURIComponent(f.name);
+                        a.textContent = '⬇';
+                        a.title = 'Download';
+                        const del = document.createElement('button');
+                        del.className = 'btn-danger';
+                        del.textContent = '🗑';
+                        del.onclick = () => deleteFile(f.name);
+                        actions.appendChild(a);
+                        actions.appendChild(del);
+                    }
+                    li.appendChild(name);
+                    li.appendChild(size);
+                    li.appendChild(actions);
+                    ul.appendChild(li);
+                }
+            } catch (e) {
+                showStatus('Fehler beim Laden: ' + e, false);
+            }
+        }
+
+        async function uploadFile(file) {
+            try {
+                showStatus('Lade hoch: ' + file.name + ' ...', true);
+                const res = await fetch('/api/upload/' + encodeURIComponent(file.name), {
+                    method: 'POST',
+                    body: file
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showStatus('Hochgeladen: ' + file.name + ' (' + fmtSize(data.size) + ')', true);
+                    loadFiles();
+                } else {
+                    showStatus('Upload-Fehler: ' + data.message, false);
+                }
+            } catch (e) {
+                showStatus('Upload-Fehler: ' + e, false);
+            }
+        }
+
+        async function deleteFile(name) {
+            if (!confirm('Wirklich löschen: ' + name + ' ?')) return;
+            try {
+                const res = await fetch('/api/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showStatus('Gelöscht: ' + name, true);
+                    loadFiles();
+                } else {
+                    showStatus('Lösch-Fehler: ' + data.message, false);
+                }
+            } catch (e) {
+                showStatus('Lösch-Fehler: ' + e, false);
+            }
+        }
+
+        async function reboot() {
+            if (!confirm('Board jetzt neustarten?')) return;
+            try {
+                await fetch('/api/reboot', { method: 'POST' });
+                showStatus('Board startet neu ...', true);
+            } catch (e) {
+                showStatus('Board startet neu ...', true);
+            }
+        }
+
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            for (const f of e.target.files) uploadFile(f);
+            e.target.value = '';
+        });
+
+        const drop = document.getElementById('drop');
+        ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => {
+            e.preventDefault(); drop.classList.add('hover');
+        }));
+        ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => {
+            e.preventDefault(); drop.classList.remove('hover');
+        }));
+        drop.addEventListener('drop', (e) => {
+            for (const f of e.dataTransfer.files) uploadFile(f);
+        });
+
+        loadFiles();
+    </script>
+</body>
+</html>
