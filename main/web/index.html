@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>NeoPixel Steuerung</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg-l:#f3f5f9;--bg-d:#0f1218;
+  --card-l:#ffffff;--card-d:#181d27;
+  --fg-l:#161a22;--fg-d:#eef2f8;
+  --muted-l:#5b6475;--muted-d:#9aa4b6;
+  --border-l:#dbe1ec;--border-d:#2a3242;
+  --accent-l:#2563eb;--accent-d:#60a5fa;
+  --ok-l:#15803d;--ok-d:#4ade80;
+  --err-l:#dc2626;--err-d:#f87171;
+  --bg:var(--bg-l);--card:var(--card-l);--fg:var(--fg-l);--muted:var(--muted-l);
+  --border:var(--border-l);--accent:var(--accent-l);--ok:var(--ok-l);--err:var(--err-l);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:var(--bg-d);--card:var(--card-d);--fg:var(--fg-d);--muted:var(--muted-d);
+  --border:var(--border-d);--accent:var(--accent-d);--ok:var(--ok-d);--err:var(--err-d);}
+}
+@supports (color:light-dark(white,black)){
+  :root{
+    --bg:light-dark(var(--bg-l),var(--bg-d));
+    --card:light-dark(var(--card-l),var(--card-d));
+    --fg:light-dark(var(--fg-l),var(--fg-d));
+    --muted:light-dark(var(--muted-l),var(--muted-d));
+    --border:light-dark(var(--border-l),var(--border-d));
+    --accent:light-dark(var(--accent-l),var(--accent-d));
+    --ok:light-dark(var(--ok-l),var(--ok-d));
+    --err:light-dark(var(--err-l),var(--err-d));
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);accent-color:var(--accent);line-height:1.45}
+.wrap{max-width:860px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+header h1{margin:0;font-size:1.35rem}
+nav{display:flex;gap:8px;align-items:center}
+nav a{padding:7px 12px;border-radius:9px;text-decoration:none;font-weight:600;font-size:.88rem;border:1px solid var(--border);color:var(--fg);background:var(--card)}
+nav a.active{background:var(--accent);color:#fff;border-color:transparent}
+.pill{font-size:.8rem;padding:4px 10px;border-radius:999px;font-weight:600;border:1px solid var(--border)}
+.pill.on{color:var(--ok);border-color:var(--ok)}
+.pill.off{color:var(--err);border-color:var(--err)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgb(0 0 0/.05)}
+.card h2{margin:0 0 12px;font-size:1.05rem}
+.wheel-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+#wheel{touch-action:none;cursor:crosshair;border-radius:50%;max-width:100%}
+.preview{display:flex;align-items:center;gap:10px;width:100%}
+.swatch-big{width:42px;height:42px;border-radius:10px;border:2px solid var(--border);flex-shrink:0}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
+.field{margin:10px 0}
+.field label{display:flex;justify-content:space-between;font-size:.85rem;font-weight:600;margin-bottom:4px}
+input[type=range]{width:100%}
+select,input[type=number],input[type=time]{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font-size:.92rem}
+.row{display:flex;gap:8px;align-items:center}
+.btn{padding:10px 14px;border:0;border-radius:10px;font-weight:600;font-size:.92rem;cursor:pointer;background:var(--accent);color:#fff}
+.btn.full{width:100%}
+.btn.pwr{font-size:1rem;padding:13px}
+.btn.pwr.on{background:#16a34a}
+.btn.pwr.off{background:#64748b}
+.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--border)}
+.btn.danger{background:#dc2626;color:#fff}
+.timer-val{font-size:1.5rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:10px 0;min-height:1.9rem}
+.chk{display:flex;align-items:center;gap:8px;font-size:.88rem;margin:10px 0;cursor:pointer}
+.chk input{width:18px;height:18px}
+.banner{padding:10px 12px;border-radius:9px;font-size:.88rem;border:1px solid var(--border);display:none}
+.banner.show{display:block}
+.banner.ok{border-color:var(--ok);color:var(--ok)}
+.banner.err{border-color:var(--err);color:var(--err)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="display:flex;align-items:center;gap:10px">
+      <h1>NeoPixel Steuerung</h1>
+      <span id="wsPill" class="pill off">Verbinde…</span>
+    </div>
+    <nav>
+      <a href="/" class="active" aria-current="page">Steuerung</a>
+      <a href="/config">Konfiguration &amp; Matter</a>
+    </nav>
+  </header>
+
+  <div id="msg" class="banner" role="status" aria-live="polite"></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Farbe &amp; Helligkeit</h2>
+      <div class="wheel-wrap">
+        <canvas id="wheel" width="230" height="230" aria-label="Farbkreis"></canvas>
+        <div class="preview">
+          <div id="colorBox" class="swatch-big"></div>
+          <div style="flex:1">
+            <div id="rgbLabel" style="font-weight:700;font-variant-numeric:tabular-nums">RGB(100, 100, 100)</div>
+            <div style="font-size:.8rem;color:var(--muted)">Live-Sync mit Web &amp; Matter</div>
+          </div>
+          <button id="saveColBtn" class="btn sec" type="button">Als Default</button>
+        </div>
+        <div class="swatches" id="presets"></div>
+      </div>
+
+      <div class="field">
+        <label for="bright"><span>Helligkeit</span><span id="brightVal">100%</span></label>
+        <input id="bright" type="range" min="1" max="255" value="255">
+      </div>
+      <div class="field">
+        <label for="ct"><span>Farbtemperatur (Weiß)</span><span id="ctVal">4000 K</span></label>
+        <input id="ct" type="range" min="153" max="500" value="250">
+      </div>
+
+      <button id="pwrBtn" class="btn full pwr off" type="button">AUS</button>
+    </section>
+
+    <div style="display:grid;gap:14px;align-content:start">
+      <section class="card">
+        <h2>Effekte</h2>
+        <div class="field">
+          <label for="fxMode">Modus</label>
+          <select id="fxMode">
+            <option value="0">Solid (Feste Farbe)</option>
+            <option value="1">Regenbogen (Alle LEDs)</option>
+            <option value="2">Regenbogen-Welle (Lauflicht)</option>
+            <option value="3">Atmen (Pulsierend)</option>
+          </select>
+        </div>
+        <div id="fxParams" style="display:none">
+          <div class="field">
+            <label for="fxSpeed"><span>Geschwindigkeit</span><span id="fxSpeedVal">2</span></label>
+            <input id="fxSpeed" type="range" min="1" max="36" value="2">
+          </div>
+          <div class="field">
+            <label for="fxWait"><span>Intervall</span><span id="fxWaitVal">100 ms</span></label>
+            <input id="fxWait" type="range" min="20" max="1000" step="10" value="100">
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Timer &amp; Batterie-Sleep</h2>
+        <div class="row" style="margin-bottom:8px">
+          <input id="delayMin" type="number" min="1" max="1440" placeholder="Minuten (z.B. 15)">
+          <button id="setDelayBtn" class="btn" type="button">Start</button>
+        </div>
+        <div class="row">
+          <input id="targetTime" type="time">
+          <button id="setTimeBtn" class="btn" type="button">Uhrzeit</button>
+        </div>
+        <label class="chk">
+          <input id="deepSleepChk" type="checkbox">
+          <span>Bei Ablauf in <strong>Deep-Sleep</strong> gehen (Batteriebetrieb)</span>
+        </label>
+        <div id="timerDisplay" class="timer-val"></div>
+        <button id="cancelTmrBtn" class="btn full danger" type="button" style="display:none">Timer abbrechen</button>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let ws, st={on:false,r:100,g:100,b:100,brightness:255,ct:250,effect:0,effect_speed:2,effect_wait_ms:100,timer_active:false,timer_remaining:0,timer_deep_sleep:false};
+let debT;
+const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));};
+const debounce=(fn,ms)=>{clearTimeout(debT);debT=setTimeout(fn,ms);};
+function toast(t,c){const m=$('msg');m.textContent=t;m.className='banner show '+(c||'');clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove('show'),3500);}
+
+// Color wheel canvas
+const cv=$('wheel'),ctx=cv.getContext('2d'),R=cv.width/2;
+function drawWheel(){
+  const img=ctx.createImageData(cv.width,cv.height);
+  for(let y=0;y<cv.height;y++){
+    for(let x=0;x<cv.width;x++){
+      const dx=x-R,dy=y-R,d=Math.hypot(dx,dy);
+      if(d<=R){
+        let a=Math.atan2(dy,dx)*180/Math.PI; if(a<0)a+=360;
+        const [r,g,b]=hsv2rgb(a,Math.min(1,d/R),1);
+        const i=(y*cv.width+x)*4;
+        img.data[i]=r;img.data[i+1]=g;img.data[i+2]=b;img.data[i+3]=255;
+      }
+    }
+  }
+  ctx.putImageData(img,0,0);
+}
+function hsv2rgb(h,s,v){
+  const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;
+  let r=0,g=0,b=0;
+  if(h<60)[r,g,b]=[c,x,0];else if(h<120)[r,g,b]=[x,c,0];else if(h<180)[r,g,b]=[0,c,x];
+  else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];
+  return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
+}
+let dragging=false;
+function pickAt(e){
+  const rect=cv.getBoundingClientRect();
+  const x=(e.clientX-rect.left)*(cv.width/rect.width)-R;
+  const y=(e.clientY-rect.top)*(cv.height/rect.height)-R;
+  const d=Math.min(R,Math.hypot(x,y));
+  let a=Math.atan2(y,x)*180/Math.PI; if(a<0)a+=360;
+  const [r,g,b]=hsv2rgb(a,d/R,1);
+  st.r=r;st.g=g;st.b=b;st.effect=0;
+  renderColor();
+  debounce(()=>send({type:'rgb',r,g,b}),40);
+}
+cv.addEventListener('pointerdown',e=>{dragging=true;cv.setPointerCapture(e.pointerId);pickAt(e);});
+cv.addEventListener('pointermove',e=>{if(dragging)pickAt(e);});
+cv.addEventListener('pointerup',()=>{dragging=false;});
+
+// Preset swatches
+[[255,255,255],[255,190,110],[255,50,50],[255,140,0],[255,220,0],[40,220,90],[0,200,255],[60,90,255],[190,60,255]].forEach(([r,g,b])=>{
+  const btn=document.createElement('button');
+  btn.type='button';btn.className='sw';btn.style.background=`rgb(${r},${g},${b})`;
+  btn.ariaLabel=`Farbe ${r},${g},${b}`;
+  btn.onclick=()=>{st.r=r;st.g=g;st.b=b;renderColor();send({type:'rgb',r,g,b});};
+  $('presets').appendChild(btn);
+});
+
+function renderColor(){
+  $('colorBox').style.background=`rgb(${st.r},${st.g},${st.b})`;
+  $('rgbLabel').textContent=`RGB(${st.r}, ${st.g}, ${st.b})`;
+}
+function renderUI(){
+  renderColor();
+  const p=$('pwrBtn');
+  p.textContent=st.on?'AN':'AUS';
+  p.className='btn full pwr '+(st.on?'on':'off');
+  $('bright').value=st.brightness;
+  $('brightVal').textContent=Math.round(st.brightness*100/255)+'%';
+  $('ct').value=st.ct||250;
+  $('ctVal').textContent=Math.round(1000000/(st.ct||250))+' K';
+  $('fxMode').value=String(st.effect||0);
+  $('fxParams').style.display=(st.effect>0)?'block':'none';
+  $('fxSpeed').value=st.effect_speed||2;
+  $('fxSpeedVal').textContent=st.effect_speed||2;
+  $('fxWait').value=st.effect_wait_ms||100;
+  $('fxWaitVal').textContent=(st.effect_wait_ms||100)+' ms';
+  $('deepSleepChk').checked=!!st.timer_deep_sleep;
+
+  if(st.timer_active && st.timer_remaining>0){
+    const h=Math.floor(st.timer_remaining/3600),m=Math.floor((st.timer_remaining%3600)/60),s=st.timer_remaining%60;
+    $('timerDisplay').textContent=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`+(st.timer_deep_sleep?' (Sleep)':'');
+    $('cancelTmrBtn').style.display='block';
+  }else{
+    $('timerDisplay').textContent='';
+    $('cancelTmrBtn').style.display='none';
+  }
+}
+
+function connectWS(){
+  const proto=location.protocol==='https:'?'wss:':'ws:';
+  ws=new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onopen=()=>{$('wsPill').textContent='Verbunden';$('wsPill').className='pill on';};
+  ws.onmessage=e=>{try{st=Object.assign(st,JSON.parse(e.data));renderUI();}catch(_){}};
+  ws.onclose=()=>{$('wsPill').textContent='Getrennt…';$('wsPill').className='pill off';setTimeout(connectWS,1500);};
+}
+
+$('pwrBtn').onclick=()=>send({type:'toggle'});
+$('bright').oninput=e=>{const v=+e.target.value;$('brightVal').textContent=Math.round(v*100/255)+'%';debounce(()=>send({type:'brightness',value:v}),40);};
+$('ct').oninput=e=>{const v=+e.target.value;$('ctVal').textContent=Math.round(1000000/v)+' K';debounce(()=>send({type:'ct',mireds:v}),50);};
+const pushFx=()=>send({type:'effect',effect:+$('fxMode').value,speed:+$('fxSpeed').value,wait_ms:+$('fxWait').value});
+$('fxMode').onchange=()=>{st.effect=+$('fxMode').value;$('fxParams').style.display=st.effect>0?'block':'none';pushFx();};
+$('fxSpeed').oninput=e=>{$('fxSpeedVal').textContent=e.target.value;debounce(pushFx,60);};
+$('fxWait').oninput=e=>{$('fxWaitVal').textContent=e.target.value+' ms';debounce(pushFx,60);};
+
+$('setDelayBtn').onclick=()=>{
+  const v=parseInt($('delayMin').value,10);
+  if(!v||v<1){toast('Bitte Minuten (1–1440) eingeben.','err');return;}
+  send({type:'timer',timer_type:'delay',value:v,deep_sleep:$('deepSleepChk').checked});
+};
+$('setTimeBtn').onclick=()=>{
+  const v=$('targetTime').value;
+  if(!v){toast('Bitte Uhrzeit wählen.','err');return;}
+  send({type:'timer',timer_type:'time',value:v,deep_sleep:$('deepSleepChk').checked});
+};
+$('cancelTmrBtn').onclick=()=>send({type:'timer',timer_type:'cancel'});
+$('saveColBtn').onclick=async()=>{
+  try{
+    const r=await fetch('/api/save_color',{method:'POST'});
+    const d=await r.json();
+    toast(d.status==='ok'?'Standardfarbe in NVS gespeichert!':(d.message||'Fehler'),'ok');
+  }catch(_){toast('Speichern fehlgeschlagen','err');}
+};
+
+drawWheel();
+connectWS();
+</script>
+</body>
+</html>

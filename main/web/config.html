@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Konfiguration &amp; Matter</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg-l:#f3f5f9;--bg-d:#0f1218;
+  --card-l:#ffffff;--card-d:#181d27;
+  --fg-l:#161a22;--fg-d:#eef2f8;
+  --muted-l:#5b6475;--muted-d:#9aa4b6;
+  --border-l:#dbe1ec;--border-d:#2a3242;
+  --accent-l:#2563eb;--accent-d:#60a5fa;
+  --ok-l:#15803d;--ok-d:#4ade80;
+  --err-l:#dc2626;--err-d:#f87171;
+  --bg:var(--bg-l);--card:var(--card-l);--fg:var(--fg-l);--muted:var(--muted-l);
+  --border:var(--border-l);--accent:var(--accent-l);--ok:var(--ok-l);--err:var(--err-l);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:var(--bg-d);--card:var(--card-d);--fg:var(--fg-d);--muted:var(--muted-d);
+  --border:var(--border-d);--accent:var(--accent-d);--ok:var(--ok-d);--err:var(--err-d);}
+}
+@supports (color:light-dark(white,black)){
+  :root{
+    --bg:light-dark(var(--bg-l),var(--bg-d));
+    --card:light-dark(var(--card-l),var(--card-d));
+    --fg:light-dark(var(--fg-l),var(--fg-d));
+    --muted:light-dark(var(--muted-l),var(--muted-d));
+    --border:light-dark(var(--border-l),var(--border-d));
+    --accent:light-dark(var(--accent-l),var(--accent-d));
+    --ok:light-dark(var(--ok-l),var(--ok-d));
+    --err:light-dark(var(--err-l),var(--err-d));
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);accent-color:var(--accent);line-height:1.45}
+.wrap{max-width:900px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+header h1{margin:0;font-size:1.35rem}
+nav{display:flex;gap:8px}
+nav a{padding:7px 12px;border-radius:9px;text-decoration:none;font-weight:600;font-size:.88rem;border:1px solid var(--border);color:var(--fg);background:var(--card)}
+nav a.active{background:var(--accent);color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgb(0 0 0/.05)}
+.card h2{margin:0 0 10px;font-size:1.08rem}
+.sub{color:var(--muted);font-size:.86rem;margin:0 0 10px}
+label{display:block;font-size:.84rem;font-weight:600;margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font-size:.92rem}
+input:user-invalid{border-color:var(--err)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;align-items:center;gap:8px;font-size:.88rem;margin:10px 0;font-weight:500;cursor:pointer}
+.chk input{width:18px;height:18px}
+.btn{padding:10px 14px;border:0;border-radius:10px;font-weight:600;font-size:.9rem;cursor:pointer;background:var(--accent);color:#fff}
+.btn.full{width:100%}
+.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--border)}
+.btn.danger{background:#dc2626;color:#fff}
+.btn:disabled{opacity:.55;cursor:wait}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.qr-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fff;color:#111;margin:10px 0}
+.qr-box img{width:200px;height:200px;image-rendering:pixelated}
+.code-pill{font-family:ui-monospace,monospace;font-size:1.05rem;font-weight:700;letter-spacing:.04em;padding:6px 12px;border-radius:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.86rem;margin:8px 0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;word-break:break-all}
+.nets{display:grid;gap:6px;margin:8px 0;max-height:170px;overflow:auto}
+.net{display:flex;justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer;font-size:.86rem;width:100%}
+.banner{padding:10px 12px;border-radius:9px;font-size:.9rem;border:1px solid var(--border);display:none}
+.banner.show{display:block}
+.banner.ok{border-color:var(--ok);color:var(--ok)}
+.banner.err{border-color:var(--err);color:var(--err)}
+progress{width:100%;height:14px;margin:8px 0;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Konfiguration &amp; Matter</h1>
+    <nav>
+      <a href="/">Steuerung</a>
+      <a href="/config" class="active" aria-current="page">Konfiguration &amp; Matter</a>
+    </nav>
+  </header>
+
+  <div id="msg" class="banner" role="status" aria-live="polite"></div>
+
+  <div class="grid">
+    <!-- Matter & QR Code -->
+    <section class="card">
+      <h2>Matter Kopplung (On-Network)</h2>
+      <p class="sub">Scanne den QR-Code in Apple Home, Google Home, Home Assistant oder Alexa — direkt über dein lokales WLAN (ohne BLE).</p>
+      <div class="qr-box">
+        <img id="qrImg" src="/api/matter/qr.svg" alt="Matter QR-Code">
+        <div id="manualCode" class="code-pill">----</div>
+        <div id="qrPayload" style="font-size:.75rem;color:#475569;font-family:monospace"></div>
+      </div>
+      <dl class="kv">
+        <dt>Status:</dt><dd id="mStatus">Lade…</dd>
+        <dt>Fabrics:</dt><dd id="mFabrics">-</dd>
+        <dt>Pairing-Fenster:</dt><dd id="mWindow">-</dd>
+      </dl>
+      <div class="btns">
+        <button id="copyCodeBtn" class="btn sec" type="button">Code kopieren</button>
+        <button id="openWinBtn" class="btn" type="button">Pairing-Fenster öffnen (15 Min)</button>
+        <button id="resetMatterBtn" class="btn danger" type="button">Matter zurücksetzen</button>
+      </div>
+    </section>
+
+    <!-- NeoPixel Hardware Runtime Config -->
+    <section class="card">
+      <h2>NeoPixel Runtime-Konfiguration</h2>
+      <p class="sub">Änderungen an Pin, LED-Anzahl und Typ werden sofort ohne Neustart angewendet und in NVS gespeichert.</p>
+      <form id="ledForm">
+        <div class="row2">
+          <div>
+            <label for="ledPin">Daten-Pin (<span id="pinChipLbl">ESP32</span>)</label>
+            <select id="ledPin"></select>
+          </div>
+          <div>
+            <label for="ledCount">Anzahl NeoPixel (1–300)</label>
+            <input id="ledCount" type="number" min="1" max="300" required value="1">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label for="colorOrder">Farbformat / Typ</label>
+            <select id="colorOrder">
+              <option value="0">GRB (WS2812B Standard)</option>
+              <option value="1">RGB (WS2811/WS2812)</option>
+              <option value="2">GRBW (SK6812 RGBW)</option>
+              <option value="3">RGBW (SK6812 RGBW)</option>
+            </select>
+          </div>
+          <div>
+            <label for="maxBright">Max. Helligkeit (1–255)</label>
+            <input id="maxBright" type="number" min="1" max="255" required value="255">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label for="defTimer">Auto-Timer bei Boot (Min, 0=aus)</label>
+            <input id="defTimer" type="number" min="0" max="1440" value="0">
+          </div>
+          <div>
+            <label for="wakePin">Deep-Sleep Wakeup-Pin (Low)</label>
+            <select id="wakePin">
+              <option value="-1">Aus (Reset/Power)</option>
+            </select>
+          </div>
+        </div>
+        <label class="chk"><input id="bootOn" type="checkbox"><span>Beim Start automatisch einschalten</span></label>
+        <label class="chk"><input id="deepSleep" type="checkbox"><span>Timer nutzt standardmäßig Deep-Sleep (Batteriebetrieb)</span></label>
+        <label for="tz">Zeitzone (POSIX TZ für Uhrzeit-Timer)</label>
+        <input id="tz" type="text" maxlength="47" value="CET-1CEST,M3.5.0,M10.5.0/3">
+        <button class="btn full" type="submit" style="margin-top:12px">Speichern &amp; sofort anwenden</button>
+      </form>
+    </section>
+
+    <!-- Wi-Fi Configuration -->
+    <section class="card">
+      <h2>WLAN-Konfiguration</h2>
+      <dl class="kv">
+        <dt>Verbunden mit:</dt><dd id="wSsid">-</dd>
+        <dt>IP-Adresse:</dt><dd id="wIp">-</dd>
+        <dt>Signal (RSSI):</dt><dd id="wRssi">-</dd>
+      </dl>
+      <button id="scanBtn" class="btn sec full" type="button">WLANs scannen</button>
+      <div id="nets" class="nets"></div>
+      <form id="wifiForm">
+        <label for="newSsid">Neue SSID</label>
+        <input id="newSsid" type="text" maxlength="32" required placeholder="WLAN-Name">
+        <label for="newPass">WLAN-Passwort</label>
+        <input id="newPass" type="password" maxlength="64" placeholder="Passwort">
+        <label for="hostname">Hostname</label>
+        <input id="hostname" type="text" maxlength="32" pattern="[a-zA-Z0-9-]{1,32}" value="wifi-neopixel">
+        <div class="btns">
+          <button class="btn" type="submit">WLAN speichern &amp; Neustart</button>
+          <button id="wifiResetBtn" class="btn sec" type="button">Zurück in Setup-AP</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- System & Web-OTA -->
+    <section class="card">
+      <h2>System &amp; Firmware-Update (OTA)</h2>
+      <dl class="kv">
+        <dt>Target / Chip:</dt><dd id="sChip">-</dd>
+        <dt>Firmware:</dt><dd id="sVer">-</dd>
+        <dt>Freier Heap:</dt><dd id="sHeap">-</dd>
+        <dt>Laufzeit:</dt><dd id="sUp">-</dd>
+        <dt>Partition:</dt><dd id="sPart">-</dd>
+      </dl>
+      <label for="otaFile">Firmware-Datei (<code>wifi_neopixel.bin</code>)</label>
+      <input id="otaFile" type="file" accept=".bin" style="margin-bottom:8px">
+      <progress id="otaProg" max="100" value="0"></progress>
+      <button id="otaBtn" class="btn full" type="button">OTA-Update hochladen &amp; flashen</button>
+      <div class="btns" style="margin-top:14px">
+        <button id="rebootBtn" class="btn sec" type="button">Neustart</button>
+        <button id="factoryBtn" class="btn danger" type="button">Werksreset</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function toast(t,c){const m=$('msg');m.textContent=t;m.className='banner show '+(c||'');window.scrollTo({top:0,behavior:'smooth'});}
+
+async function loadAll(){
+  try{
+    const [cfg,mat,sys]=await Promise.all([
+      fetch('/api/config').then(r=>r.json()),
+      fetch('/api/matter/status').then(r=>r.json()),
+      fetch('/api/system').then(r=>r.json())
+    ]);
+    if(cfg.chip){$('pinChipLbl').textContent=cfg.chip;$('sChip').textContent=cfg.chip;}
+    const pinSel=$('ledPin');
+    if(Array.isArray(cfg.valid_gpios)&&cfg.valid_gpios.length){
+      pinSel.innerHTML='';
+      cfg.valid_gpios.forEach(p=>{
+        const o=document.createElement('option');
+        o.value=String(p);
+        let note='';
+        if(p===cfg.default_led_pin)note=' (Standard)';
+        else if(p===cfg.boot_btn_pin)note=' (BOOT-Taste)';
+        o.textContent=`GPIO ${p}${note}`;
+        pinSel.appendChild(o);
+      });
+    }
+    const wakeSel=$('wakePin');
+    if(Array.isArray(cfg.wakeup_gpios)){
+      wakeSel.innerHTML='<option value="-1">Aus (Reset/Power)</option>';
+      cfg.wakeup_gpios.forEach(p=>{
+        const o=document.createElement('option');
+        o.value=String(p);
+        o.textContent=`GPIO ${p} (RTC)`;
+        wakeSel.appendChild(o);
+      });
+    }
+    pinSel.value=String(cfg.led_pin);
+    $('ledCount').value=cfg.led_count;
+    $('colorOrder').value=cfg.color_order;
+    $('maxBright').value=cfg.max_brightness;
+    $('defTimer').value=cfg.default_timer_min;
+    wakeSel.value=String(cfg.wakeup_pin);
+    $('bootOn').checked=!!cfg.boot_on;
+    $('deepSleep').checked=!!cfg.timer_deep_sleep;
+    $('tz').value=cfg.timezone||'CET-1CEST,M3.5.0,M10.5.0/3';
+    $('hostname').value=cfg.hostname||'wifi-neopixel';
+    $('newSsid').value=cfg.wifi_ssid||'';
+
+    $('mStatus').textContent=mat.commissioned?'Gekoppelt (Commissioned)':(mat.started?'Bereit zum Koppeln':'Inaktiv');
+    $('mFabrics').textContent=mat.fabric_count;
+    $('mWindow').textContent=mat.window_open?'Offen':'Geschlossen';
+    $('manualCode').textContent=mat.manual_code||'Nicht verfügbar';
+    $('qrPayload').textContent=mat.qr_payload||'';
+
+    $('wSsid').textContent=sys.wifi_ssid||'-';
+    $('wIp').textContent=sys.ip||'-';
+    $('wRssi').textContent=sys.rssi?`${sys.rssi} dBm`:'-';
+    if(sys.chip)$('sChip').textContent=sys.chip;
+    $('sVer').textContent=sys.version||'-';
+    $('sHeap').textContent=`${Math.round(sys.free_heap/1024)} KB (Min: ${Math.round(sys.min_free_heap/1024)} KB)`;
+    $('sUp').textContent=`${Math.floor(sys.uptime_s/60)} min ${sys.uptime_s%60} s`;
+    $('sPart').textContent=sys.partition||'-';
+  }catch(e){toast('Konnte Status nicht laden.','err');}
+}
+
+$('ledForm').onsubmit=async e=>{
+  e.preventDefault();
+  const body={
+    led_pin:+$('ledPin').value,
+    led_count:+$('ledCount').value,
+    color_order:+$('colorOrder').value,
+    max_brightness:+$('maxBright').value,
+    boot_on:$('bootOn').checked?1:0,
+    default_timer_min:+$('defTimer').value,
+    timer_deep_sleep:$('deepSleep').checked?1:0,
+    wakeup_pin:+$('wakePin').value,
+    timezone:$('tz').value.trim()
+  };
+  const r=await fetch('/api/config/led',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  toast(d.status==='ok'?'NeoPixel-Konfiguration gespeichert & live angewendet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+};
+
+$('copyCodeBtn').onclick=async()=>{
+  const c=$('manualCode').textContent;
+  try{await navigator.clipboard.writeText(c);toast('Kopplungscode kopiert: '+c,'ok');}
+  catch(_){toast('Code: '+c,'ok');}
+};
+$('openWinBtn').onclick=async()=>{
+  const r=await fetch('/api/matter/open_window',{method:'POST'});
+  const d=await r.json();
+  toast(d.status==='ok'?'Matter Pairing-Fenster für 15 Min geöffnet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+  $('qrImg').src='/api/matter/qr.svg?t='+Date.now();
+  loadAll();
+};
+$('resetMatterBtn').onclick=async()=>{
+  if(!confirm('Alle Matter-Kopplungen (Fabrics) entfernen? WLAN & LED-Config bleiben erhalten.'))return;
+  const r=await fetch('/api/matter/reset',{method:'POST'});
+  const d=await r.json();
+  toast(d.status==='ok'?'Matter Fabrics gelöscht & Pairing wieder offen.':'Fehler',d.status==='ok'?'ok':'err');
+  loadAll();
+};
+
+$('scanBtn').onclick=async()=>{
+  $('scanBtn').disabled=true;
+  $('nets').innerHTML='<span class="sub">Scanne…</span>';
+  try{
+    const list=await fetch('/api/wifi/scan').then(r=>r.json());
+    $('nets').innerHTML='';
+    list.forEach(n=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='net';
+      b.innerHTML=`<span>${n.auth?'🔒 ':'🔓 '}${n.ssid.replace(/[<>&]/g,'')}</span><span>${n.rssi} dBm</span>`;
+      b.onclick=()=>{$('newSsid').value=n.ssid;$('newPass').focus();};
+      $('nets').appendChild(b);
+    });
+  }catch(_){$('nets').innerHTML='<span class="sub">Scan fehlgeschlagen</span>';}
+  finally{$('scanBtn').disabled=false;}
+};
+
+$('wifiForm').onsubmit=async e=>{
+  e.preventDefault();
+  const r=await fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    ssid:$('newSsid').value.trim(),password:$('newPass').value,hostname:$('hostname').value.trim()||'wifi-neopixel'
+  })});
+  const d=await r.json();
+  toast(d.status==='ok'?'WLAN gespeichert — Gerät startet neu…':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+};
+$('wifiResetBtn').onclick=async()=>{
+  if(!confirm('WLAN-Daten löschen und in Setup-AP neustarten?'))return;
+  await fetch('/api/wifi/reset',{method:'POST'});
+  toast('Wechsle in Setup-AP (NeoPixel-Setup-XXXX)…','ok');
+};
+
+$('otaBtn').onclick=()=>{
+  const f=$('otaFile').files[0];
+  if(!f){toast('Bitte zuerst eine .bin-Firmware-Datei wählen.','err');return;}
+  $('otaBtn').disabled=true;
+  const prog=$('otaProg'); prog.style.display='block'; prog.value=0;
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/ota',true);
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)prog.value=Math.round(e.loaded*100/e.total);};
+  xhr.onload=()=>{
+    $('otaBtn').disabled=false;
+    if(xhr.status===200){toast('OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');}
+    else{toast('OTA fehlgeschlagen: '+xhr.responseText,'err');}
+  };
+  xhr.onerror=()=>{$('otaBtn').disabled=false;toast('OTA Netzwerkfehler','err');};
+  xhr.send(f);
+};
+
+$('rebootBtn').onclick=async()=>{await fetch('/api/reboot',{method:'POST'});toast('Gerät startet neu…','ok');};
+$('factoryBtn').onclick=async()=>{
+  if(!confirm('Wirklich kompletten Werksreset durchführen (WLAN, Matter & LED-Config löschen)?'))return;
+  await fetch('/api/factory_reset',{method:'POST'});
+  toast('Werksreset ausgelöst — Gerät startet im Setup-AP neu…','ok');
+};
+
+loadAll();
+</script>
+</body>
+</html>

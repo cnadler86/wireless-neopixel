@@ -1,0 +1,58 @@
+name: Build ESP-IDF Matter Firmware
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.5.4
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32c3, esp32s3, esp32c6]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache ESP Component Manager downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/Espressif
+            managed_components
+          key: idf-v5.5.4-${{ matrix.target }}-${{ hashFiles('main/idf_component.yml') }}
+          restore-keys: |
+            idf-v5.5.4-${{ matrix.target }}-
+            idf-v5.5.4-
+
+      - name: Configure target & build firmware
+        run: |
+          rm -f sdkconfig dependencies.lock
+          idf.py set-target ${{ matrix.target }}
+          idf.py build
+
+      - name: Package OTA and merged factory binaries
+        run: |
+          mkdir -p dist
+          cp build/wifi_neopixel.bin dist/wifi_neopixel-${{ matrix.target }}-ota.bin
+          cd build
+          python -m esptool --chip ${{ matrix.target }} merge_bin \
+            -o ../dist/wifi_neopixel-${{ matrix.target }}-merged.bin \
+            @flash_args
+          cd ..
+          ls -lh dist/
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.target }}
+          path: dist/
+          retention-days: 30

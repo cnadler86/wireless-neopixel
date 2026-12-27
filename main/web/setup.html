@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>NeoPixel WLAN-Setup</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg-l:#f3f5f9;--bg-d:#0f1218;
+  --card-l:#ffffff;--card-d:#181d27;
+  --fg-l:#161a22;--fg-d:#eef2f8;
+  --muted-l:#5b6475;--muted-d:#9aa4b6;
+  --border-l:#dbe1ec;--border-d:#2a3242;
+  --accent-l:#2563eb;--accent-d:#60a5fa;
+  --ok-l:#15803d;--ok-d:#4ade80;
+  --err-l:#dc2626;--err-d:#f87171;
+  --bg:var(--bg-l);--card:var(--card-l);--fg:var(--fg-l);--muted:var(--muted-l);
+  --border:var(--border-l);--accent:var(--accent-l);--ok:var(--ok-l);--err:var(--err-l);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:var(--bg-d);--card:var(--card-d);--fg:var(--fg-d);--muted:var(--muted-d);
+  --border:var(--border-d);--accent:var(--accent-d);--ok:var(--ok-d);--err:var(--err-d);}
+}
+@supports (color:light-dark(white,black)){
+  :root{
+    --bg:light-dark(var(--bg-l),var(--bg-d));
+    --card:light-dark(var(--card-l),var(--card-d));
+    --fg:light-dark(var(--fg-l),var(--fg-d));
+    --muted:light-dark(var(--muted-l),var(--muted-d));
+    --border:light-dark(var(--border-l),var(--border-d));
+    --accent:light-dark(var(--accent-l),var(--accent-d));
+    --ok:light-dark(var(--ok-l),var(--ok-d));
+    --err:light-dark(var(--err-l),var(--err-d));
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);accent-color:var(--accent);line-height:1.45}
+.wrap{max-width:480px;margin:0 auto;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgb(0 0 0/.06)}
+h1{margin:0 0 4px;font-size:1.35rem}
+.sub{margin:0;color:var(--muted);font-size:.9rem}
+label{display:block;font-size:.85rem;font-weight:600;margin:12px 0 4px}
+input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font-size:.95rem}
+input:user-invalid{border-color:var(--err)}
+input:user-valid{border-color:var(--ok)}
+.btn{width:100%;padding:11px 14px;border:0;border-radius:10px;font-size:.95rem;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;margin-top:12px}
+.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--border)}
+.btn:disabled{opacity:.55;cursor:wait}
+.nets{display:grid;gap:6px;margin-top:10px;max-height:220px;overflow:auto}
+.net{display:flex;justify-content:space-between;align-items:center;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);cursor:pointer;text-align:left;width:100%;font-size:.9rem}
+.net:hover{border-color:var(--accent)}
+.rssi{color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums}
+.status{padding:10px 12px;border-radius:9px;font-size:.9rem;display:none;border:1px solid var(--border)}
+.status.show{display:block}
+.status.ok{border-color:var(--ok);color:var(--ok)}
+.status.err{border-color:var(--err);color:var(--err)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="card">
+    <h1>NeoPixel WLAN-Einrichtung</h1>
+    <p class="sub">Verbinde deinen <span id="chipName">ESP32</span> mit deinem Heim-WLAN. Danach stehen Steuerung, NeoPixel-Config und Matter QR-Code im Heimnetz bereit.</p>
+  </section>
+
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <strong>Verfügbare WLANs</strong>
+      <button id="scanBtn" class="btn sec" style="width:auto;margin:0;padding:6px 12px" type="button">Scannen</button>
+    </div>
+    <div id="nets" class="nets" aria-live="polite"></div>
+
+    <form id="wifiForm" novalidate>
+      <label for="ssid">WLAN-Name (SSID)</label>
+      <input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="MeinWLAN">
+
+      <label for="pass">WLAN-Passwort</label>
+      <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Passwort (leer bei offenem WLAN)">
+
+      <label for="host">Gerätename / Hostname</label>
+      <input id="host" name="host" maxlength="32" pattern="[a-zA-Z0-9-]{1,32}" value="wifi-neopixel" placeholder="wifi-neopixel">
+
+      <button id="saveBtn" class="btn" type="submit">Speichern &amp; Verbinden</button>
+    </form>
+    <div id="status" class="status" role="status" aria-live="polite" style="margin-top:12px"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function showMsg(txt,cls){const s=$('status');s.textContent=txt;s.className='status show '+(cls||'');}
+async function scan(){
+  $('scanBtn').disabled=true;
+  $('nets').innerHTML='<span class="sub">Suche Netzwerke…</span>';
+  try{
+    const r=await fetch('/api/wifi/scan');
+    const list=await r.json();
+    $('nets').innerHTML='';
+    if(!list.length){$('nets').innerHTML='<span class="sub">Keine Netzwerke gefunden.</span>';return;}
+    list.forEach(n=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='net';
+      b.innerHTML=`<span>${n.auth?'🔒 ':'🔓 '}${n.ssid.replace(/[<>&]/g,'')}</span><span class="rssi">${n.rssi} dBm</span>`;
+      b.onclick=()=>{$('ssid').value=n.ssid;$('pass').focus();};
+      $('nets').appendChild(b);
+    });
+  }catch(e){$('nets').innerHTML='<span class="sub">Scan fehlgeschlagen.</span>';}
+  finally{$('scanBtn').disabled=false;}
+}
+$('scanBtn').onclick=scan;
+$('wifiForm').onsubmit=async e=>{
+  e.preventDefault();
+  const ssid=$('ssid').value.trim();
+  if(!ssid){showMsg('Bitte eine SSID eingeben.','err');$('ssid').focus();return;}
+  $('saveBtn').disabled=true;
+  showMsg('Speichere WLAN und starte neu…');
+  try{
+    const r=await fetch('/api/wifi/save',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ssid,password:$('pass').value,hostname:$('host').value.trim()||'wifi-neopixel'})
+    });
+    const d=await r.json();
+    if(r.ok && d.status==='ok'){
+      showMsg('Gespeichert! Gerät startet neu und verbindet sich mit '+ssid+'. Danach über die IP oder http://'+(($('host').value.trim()||'wifi-neopixel'))+'.local öffnen.','ok');
+    }else{
+      showMsg(d.message||'Fehler beim Speichern','err');
+      $('saveBtn').disabled=false;
+    }
+  }catch(err){showMsg('Verbindung unterbrochen — Gerät startet vermutlich bereits neu.','ok');}
+};
+fetch('/api/config').then(r=>r.json()).then(c=>{if(c.hostname)$('host').value=c.hostname;if(c.chip)$('chipName').textContent=c.chip;}).catch(()=>{});
+scan();
+</script>
+</body>
+</html>
