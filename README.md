@@ -10,7 +10,8 @@ Matter-kompatible NeoPixel-Steuerung (WS2812B / SK6812 RGB & RGBW) in C/C++ auf 
 - **Runtime-NeoPixel-Konfiguration** (ohne Reflashen, in NVS gespeichert): GPIO-Pin, LED-Anzahl (1–300), Farbformat (GRB/RGB/GRBW/RGBW), Max-Helligkeit, Boot-Defaults
 - **Offline-Web-Frontend (`/`)** mit Live-WebSocket-Sync, Touch-Farbkreis, Weißtemperatur, Effekten (`Solid`, `Rainbow`, `Rainbow Wave`, `Breath`)
 - **Timer mit optionalem Deep-Sleep** (für Batteriebetrieb, inkl. konfigurierbarem RTC-Wakeup-Pin)
-- **Web-OTA-Update** (`.bin`-Upload direkt über `/config`, Dual-OTA auf 4 MB Flash mit Rollback-Schutz)
+- **Manuelles GitHub-Release-OTA & lokales Web-OTA** (`/config`): Prüft manuell das neueste GitHub-Release (`latest.json`) passend zum Chip-Target und flasht erst auf Knopfdruck (sicher für Batteriebetrieb); alternativ lokaler `.bin`-Upload (Dual-OTA auf 4 MB Flash mit Rollback-Schutz)
+- **Benutzerfreundliche Oberfläche**: Zeitzonen-Dropdown (inkl. optionalem POSIX-Modus), Passwort-Anzeigen-Button im WLAN-Setup & in `/config`, sowie automatische Übernahme der Deep-Sleep-Standardoption auf der Steuerungsseite
 - **Target-agnostisch**: GPIO-Listen, Default-Pin, BOOT-Taste und Deep-Sleep-Wakeup-Pins passen sich automatisch an das gewählte Target (`esp32c3`, `esp32s3`, `esp32c6`) an
 
 ## Bauen & Flashen

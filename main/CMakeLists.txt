@@ -7,6 +7,7 @@ idf_component_register(
         "button_handler.c"
         "wifi_manager.c"
         "matter_bridge.cpp"
+        "github_ota.c"
         "web_server.c"
     INCLUDE_DIRS "."
     EMBED_FILES

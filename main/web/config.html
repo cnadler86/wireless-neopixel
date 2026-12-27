@@ -72,6 +72,13 @@ input:user-invalid{border-color:var(--err)}
 .banner.ok{border-color:var(--ok);color:var(--ok)}
 .banner.err{border-color:var(--err);color:var(--err)}
 progress{width:100%;height:14px;margin:8px 0;display:none}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{padding-right:44px}
+.pw-eye{position:absolute;right:6px;background:transparent;border:0;color:var(--muted);cursor:pointer;padding:6px 8px;border-radius:7px;font-size:1.05rem;line-height:1}
+.pw-eye:hover{color:var(--fg)}
+.ota-box{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);margin:10px 0}
+details{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -152,8 +159,21 @@ progress{width:100%;height:14px;margin:8px 0;display:none}
         </div>
         <label class="chk"><input id="bootOn" type="checkbox"><span>Beim Start automatisch einschalten</span></label>
         <label class="chk"><input id="deepSleep" type="checkbox"><span>Timer nutzt standardmäßig Deep-Sleep (Batteriebetrieb)</span></label>
-        <label for="tz">Zeitzone (POSIX TZ für Uhrzeit-Timer)</label>
-        <input id="tz" type="text" maxlength="47" value="CET-1CEST,M3.5.0,M10.5.0/3">
+        <label for="tzSelect">Zeitzone (für Uhrzeit-Timer)</label>
+        <select id="tzSelect">
+          <option value="CET-1CEST,M3.5.0,M10.5.0/3">Europa / Berlin, Wien, Zürich (MEZ/MESZ)</option>
+          <option value="GMT0BST,M3.5.0/1,M10.5.0">Europa / London, Dublin (GMT/BST)</option>
+          <option value="WET0WEST,M3.5.0/1,M10.5.0">Europa / Lissabon, Kanaren (WEZ/WESZ)</option>
+          <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Europa / Athen, Helsinki, Bukarest (OEZ/OESZ)</option>
+          <option value="UTC0">UTC (Weltzeit)</option>
+          <option value="EST5EDT,M3.2.0,M11.1.0">Amerika / New York, Toronto (EST/EDT)</option>
+          <option value="CST6CDT,M3.2.0,M11.1.0">Amerika / Chicago (CST/CDT)</option>
+          <option value="PST8PDT,M3.2.0,M11.1.0">Amerika / Los Angeles (PST/PDT)</option>
+          <option value="JST-9">Asien / Tokio (JST)</option>
+          <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Australien / Sydney (AEST/AEDT)</option>
+          <option value="__custom__">Benutzerdefiniert (POSIX TZ)…</option>
+        </select>
+        <input id="tzCustom" type="text" maxlength="47" placeholder="z.B. CET-1CEST,M3.5.0,M10.5.0/3" style="display:none;margin-top:6px">
         <button class="btn full" type="submit" style="margin-top:12px">Speichern &amp; sofort anwenden</button>
       </form>
     </section>
@@ -172,7 +192,10 @@ progress{width:100%;height:14px;margin:8px 0;display:none}
         <label for="newSsid">Neue SSID</label>
         <input id="newSsid" type="text" maxlength="32" required placeholder="WLAN-Name">
         <label for="newPass">WLAN-Passwort</label>
-        <input id="newPass" type="password" maxlength="64" placeholder="Passwort">
+        <div class="pw-wrap">
+          <input id="newPass" type="password" maxlength="64" placeholder="Passwort">
+          <button id="toggleNewPass" class="pw-eye" type="button" aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen/verbergen">👁</button>
+        </div>
         <label for="hostname">Hostname</label>
         <input id="hostname" type="text" maxlength="32" pattern="[a-zA-Z0-9-]{1,32}" value="wifi-neopixel">
         <div class="btns">
@@ -192,10 +215,26 @@ progress{width:100%;height:14px;margin:8px 0;display:none}
         <dt>Laufzeit:</dt><dd id="sUp">-</dd>
         <dt>Partition:</dt><dd id="sPart">-</dd>
       </dl>
-      <label for="otaFile">Firmware-Datei (<code>wifi_neopixel.bin</code>)</label>
-      <input id="otaFile" type="file" accept=".bin" style="margin-bottom:8px">
-      <progress id="otaProg" max="100" value="0"></progress>
-      <button id="otaBtn" class="btn full" type="button">OTA-Update hochladen &amp; flashen</button>
+      <div class="ota-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <strong>GitHub-Update (manuell)</strong>
+          <span id="ghBadge" style="font-size:.8rem;color:var(--muted)">Nicht geprüft</span>
+        </div>
+        <p id="ghInfo" class="sub" style="margin:6px 0 8px">Prüft das neueste Release auf GitHub für dieses Board. Updates werden niemals automatisch gestartet (sicher für Batteriebetrieb).</p>
+        <progress id="ghProg" max="100" value="0"></progress>
+        <div class="btns" style="margin-top:6px">
+          <button id="ghCheckBtn" class="btn sec" type="button">Nach Update suchen</button>
+          <button id="ghInstallBtn" class="btn" type="button" style="display:none">Jetzt installieren</button>
+        </div>
+      </div>
+
+      <details>
+        <summary>Lokale Firmware-Datei (.bin) hochladen</summary>
+        <label for="otaFile">Firmware-Datei (<code>wifi_neopixel.bin</code>)</label>
+        <input id="otaFile" type="file" accept=".bin" style="margin-bottom:8px">
+        <progress id="otaProg" max="100" value="0"></progress>
+        <button id="otaBtn" class="btn full" type="button">Lokale .bin flashen</button>
+      </details>
       <div class="btns" style="margin-top:14px">
         <button id="rebootBtn" class="btn sec" type="button">Neustart</button>
         <button id="factoryBtn" class="btn danger" type="button">Werksreset</button>
@@ -246,7 +285,11 @@ async function loadAll(){
     wakeSel.value=String(cfg.wakeup_pin);
     $('bootOn').checked=!!cfg.boot_on;
     $('deepSleep').checked=!!cfg.timer_deep_sleep;
-    $('tz').value=cfg.timezone||'CET-1CEST,M3.5.0,M10.5.0/3';
+    const tzVal=cfg.timezone||'CET-1CEST,M3.5.0,M10.5.0/3';
+    const tzSel=$('tzSelect'),tzCus=$('tzCustom');
+    const known=[...tzSel.options].some(o=>o.value===tzVal&&o.value!=='__custom__');
+    if(known){tzSel.value=tzVal;tzCus.style.display='none';}
+    else{tzSel.value='__custom__';tzCus.value=tzVal;tzCus.style.display='block';}
     $('hostname').value=cfg.hostname||'wifi-neopixel';
     $('newSsid').value=cfg.wifi_ssid||'';
 
@@ -278,7 +321,7 @@ $('ledForm').onsubmit=async e=>{
     default_timer_min:+$('defTimer').value,
     timer_deep_sleep:$('deepSleep').checked?1:0,
     wakeup_pin:+$('wakePin').value,
-    timezone:$('tz').value.trim()
+    timezone:$('tzSelect').value==='__custom__'?($('tzCustom').value.trim()||'CET-1CEST,M3.5.0,M10.5.0/3'):$('tzSelect').value
   };
   const r=await fetch('/api/config/led',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json();
@@ -295,14 +338,144 @@ $('openWinBtn').onclick=async()=>{
   const d=await r.json();
   toast(d.status==='ok'?'Matter Pairing-Fenster für 15 Min geöffnet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
   $('qrImg').src='/api/matter/qr.svg?t='+Date.now();
-  loadAll();
+  $('tzSelect').onchange=()=>{
+  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
+};
+$('toggleNewPass').onclick=()=>{
+  const inp=$('newPass'),btn=$('toggleNewPass');
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  btn.setAttribute('aria-pressed',String(show));
+  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
+  btn.textContent=show?'🙈':'👁';
+};
+
+let ghPoll=null;
+async function pollGithubOta(){
+  try{
+    const d=await fetch('/api/ota/github/status').then(r=>r.json());
+    const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
+    if(d.state==='checking'){
+      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
+    }else if(d.state==='available'){
+      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
+      info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
+      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='up_to_date'){
+      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
+      info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
+      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='downloading'){
+      const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
+      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
+      info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
+      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
+    }else if(d.state==='rebooting'){
+      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
+      prog.style.display='block';prog.value=100;
+      toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='error'){
+      badge.textContent='Fehler';badge.style.color='var(--err)';
+      info.textContent=d.error||'Fehler beim GitHub-Update.';
+      chk.disabled=false;inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }
+  }catch(_){}
+}
+$('ghCheckBtn').onclick=async()=>{
+  const r=await fetch('/api/ota/github/check',{method:'POST'});
+  if(r.ok){
+    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
+    pollGithubOta();
+  }else{toast('Konnte Check nicht starten.','err');}
+};
+$('ghInstallBtn').onclick=async()=>{
+  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
+  const r=await fetch('/api/ota/github/install',{method:'POST'});
+  if(r.ok){
+    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
+    pollGithubOta();
+  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
+};
+
+loadAll();
 };
 $('resetMatterBtn').onclick=async()=>{
   if(!confirm('Alle Matter-Kopplungen (Fabrics) entfernen? WLAN & LED-Config bleiben erhalten.'))return;
   const r=await fetch('/api/matter/reset',{method:'POST'});
   const d=await r.json();
   toast(d.status==='ok'?'Matter Fabrics gelöscht & Pairing wieder offen.':'Fehler',d.status==='ok'?'ok':'err');
-  loadAll();
+  $('tzSelect').onchange=()=>{
+  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
+};
+$('toggleNewPass').onclick=()=>{
+  const inp=$('newPass'),btn=$('toggleNewPass');
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  btn.setAttribute('aria-pressed',String(show));
+  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
+  btn.textContent=show?'🙈':'👁';
+};
+
+let ghPoll=null;
+async function pollGithubOta(){
+  try{
+    const d=await fetch('/api/ota/github/status').then(r=>r.json());
+    const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
+    if(d.state==='checking'){
+      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
+    }else if(d.state==='available'){
+      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
+      info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
+      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='up_to_date'){
+      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
+      info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
+      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='downloading'){
+      const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
+      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
+      info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
+      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
+    }else if(d.state==='rebooting'){
+      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
+      prog.style.display='block';prog.value=100;
+      toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='error'){
+      badge.textContent='Fehler';badge.style.color='var(--err)';
+      info.textContent=d.error||'Fehler beim GitHub-Update.';
+      chk.disabled=false;inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }
+  }catch(_){}
+}
+$('ghCheckBtn').onclick=async()=>{
+  const r=await fetch('/api/ota/github/check',{method:'POST'});
+  if(r.ok){
+    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
+    pollGithubOta();
+  }else{toast('Konnte Check nicht starten.','err');}
+};
+$('ghInstallBtn').onclick=async()=>{
+  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
+  const r=await fetch('/api/ota/github/install',{method:'POST'});
+  if(r.ok){
+    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
+    pollGithubOta();
+  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
+};
+
+loadAll();
 };
 
 $('scanBtn').onclick=async()=>{
@@ -359,6 +532,71 @@ $('factoryBtn').onclick=async()=>{
   if(!confirm('Wirklich kompletten Werksreset durchführen (WLAN, Matter & LED-Config löschen)?'))return;
   await fetch('/api/factory_reset',{method:'POST'});
   toast('Werksreset ausgelöst — Gerät startet im Setup-AP neu…','ok');
+};
+
+$('tzSelect').onchange=()=>{
+  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
+};
+$('toggleNewPass').onclick=()=>{
+  const inp=$('newPass'),btn=$('toggleNewPass');
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  btn.setAttribute('aria-pressed',String(show));
+  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
+  btn.textContent=show?'🙈':'👁';
+};
+
+let ghPoll=null;
+async function pollGithubOta(){
+  try{
+    const d=await fetch('/api/ota/github/status').then(r=>r.json());
+    const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
+    if(d.state==='checking'){
+      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
+    }else if(d.state==='available'){
+      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
+      info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
+      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='up_to_date'){
+      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
+      info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
+      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='downloading'){
+      const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
+      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
+      info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
+      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
+    }else if(d.state==='rebooting'){
+      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
+      prog.style.display='block';prog.value=100;
+      toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
+      clearInterval(ghPoll);ghPoll=null;
+    }else if(d.state==='error'){
+      badge.textContent='Fehler';badge.style.color='var(--err)';
+      info.textContent=d.error||'Fehler beim GitHub-Update.';
+      chk.disabled=false;inst.disabled=false;prog.style.display='none';
+      clearInterval(ghPoll);ghPoll=null;
+    }
+  }catch(_){}
+}
+$('ghCheckBtn').onclick=async()=>{
+  const r=await fetch('/api/ota/github/check',{method:'POST'});
+  if(r.ok){
+    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
+    pollGithubOta();
+  }else{toast('Konnte Check nicht starten.','err');}
+};
+$('ghInstallBtn').onclick=async()=>{
+  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
+  const r=await fetch('/api/ota/github/install',{method:'POST'});
+  if(r.ok){
+    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
+    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
+    pollGithubOta();
+  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
 };
 
 loadAll();

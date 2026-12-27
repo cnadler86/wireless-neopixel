@@ -16,6 +16,7 @@
 
 #include "app_config.h"
 #include "button_handler.h"
+#include "github_ota.h"
 #include "led_controller.h"
 #include "matter_bridge.h"
 #include "timer_manager.h"
@@ -240,6 +241,7 @@ extern "C" void app_main(void)
 
     // Confirm OTA image valid to prevent rollback after successful boot
     esp_ota_mark_app_valid_cancel_rollback();
+    github_ota_init();
 
     esp_reset_reason_t reset_reason = esp_reset_reason();
     esp_sleep_wakeup_cause_t wake_cause = esp_sleep_get_wakeup_cause();

@@ -1,11 +1,14 @@
-name: Build ESP-IDF Matter Firmware
+name: Build & Release ESP-IDF Matter Firmware
 
 on:
   push:
-    branches: ["**"]
+    branches: ["main", "esp-idf-matter"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -13,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: espressif/idf:v5.5.4
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +27,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Determine firmware version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            FW_VER="${GITHUB_REF_NAME#v}"
+          else
+            SHORT_SHA="${GITHUB_SHA::7}"
+            FW_VER="1.1.0-${SHORT_SHA}"
+          fi
+          echo "fw_version=${FW_VER}" >> "$GITHUB_OUTPUT"
+          echo "Building firmware version: ${FW_VER}"
 
       - name: Cache ESP Component Manager downloads
         uses: actions/cache@v4
@@ -34,13 +52,17 @@ jobs:
             idf-v5.5.4-
 
       - name: Configure target & build firmware
+        env:
+          FW_VERSION: ${{ steps.ver.outputs.fw_version }}
         run: |
+          source /opt/esp/idf/export.sh
           rm -f sdkconfig dependencies.lock
           idf.py set-target ${{ matrix.target }}
           idf.py build
 
       - name: Package OTA and merged factory binaries
         run: |
+          source /opt/esp/idf/export.sh
           mkdir -p dist
           cp build/wifi_neopixel.bin dist/wifi_neopixel-${{ matrix.target }}-ota.bin
           cd build
@@ -56,3 +78,59 @@ jobs:
           name: firmware-${{ matrix.target }}
           path: dist/
           retention-days: 30
+
+  release:
+    name: Publish GitHub Release (OTA)
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate OTA manifest (latest.json)
+        id: manifest
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            export TAG="${GITHUB_REF_NAME}"
+            export FW_VER="${GITHUB_REF_NAME#v}"
+          else
+            export TAG="latest"
+            export FW_VER="1.1.0-${GITHUB_SHA::7}"
+          fi
+          python3 -c '
+          import json, os, datetime
+          tag = os.environ["TAG"]
+          ver = os.environ["FW_VER"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          data = {
+              "version": ver,
+              "tag": tag,
+              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "notes": f"Automated ESP-IDF Matter firmware build ({ver})",
+              "assets": {
+                  t: f"https://github.com/{repo}/releases/download/{tag}/wifi_neopixel-{t}-ota.bin"
+                  for t in ("esp32c3", "esp32s3", "esp32c6")
+              },
+          }
+          with open("release-assets/latest.json", "w") as f:
+              json.dump(data, f, indent=2)
+          print(json.dumps(data, indent=2))
+          '
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "fw_version=${FW_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.manifest.outputs.tag }}
+          name: Firmware ${{ steps.manifest.outputs.fw_version }}
+          make_latest: true
+          generate_release_notes: true
+          files: |
+            release-assets/*.bin
+            release-assets/latest.json

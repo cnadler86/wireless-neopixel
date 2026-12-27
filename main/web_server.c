@@ -16,6 +16,7 @@
 #include <qrcode.h>
 
 #include "app_config.h"
+#include "github_ota.h"
 #include "led_controller.h"
 #include "matter_bridge.h"
 #include "timer_manager.h"
@@ -108,7 +109,9 @@ static cJSON *read_json_body(httpd_req_t *req)
 static char *build_state_json_str(void)
 {
     led_state_t st;
+    app_config_t cfg;
     led_controller_get_state(&st);
+    app_config_get(&cfg);
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "on", st.on);
@@ -123,6 +126,7 @@ static char *build_state_json_str(void)
     cJSON_AddBoolToObject(root, "timer_active", timer_manager_is_active());
     cJSON_AddNumberToObject(root, "timer_remaining", timer_manager_get_remaining());
     cJSON_AddBoolToObject(root, "timer_deep_sleep", timer_manager_get_deep_sleep());
+    cJSON_AddBoolToObject(root, "default_deep_sleep", cfg.timer_deep_sleep != 0);
 
     char *txt = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -236,6 +240,7 @@ static esp_err_t api_config_led_post(httpd_req_t *req)
     if (s_cbs.on_led_reconfigured) {
         s_cbs.on_led_reconfigured();
     }
+    web_server_broadcast_state();
 
     return send_ok_msg(req, "LED config applied");
 }
@@ -498,6 +503,62 @@ static esp_err_t api_ota_post(httpd_req_t *req)
     return resp;
 }
 
+static const char *gh_ota_state_str(github_ota_state_t s)
+{
+    switch (s) {
+        case GH_OTA_CHECKING:    return "checking";
+        case GH_OTA_AVAILABLE:   return "available";
+        case GH_OTA_UP_TO_DATE:  return "up_to_date";
+        case GH_OTA_DOWNLOADING: return "downloading";
+        case GH_OTA_REBOOTING:   return "rebooting";
+        case GH_OTA_ERROR:       return "error";
+        default:                 return "idle";
+    }
+}
+
+static esp_err_t api_ota_github_status_get(httpd_req_t *req)
+{
+    github_ota_status_t st;
+    github_ota_get_status(&st);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "state", gh_ota_state_str(st.state));
+    cJSON_AddStringToObject(root, "repo", GITHUB_OTA_REPO);
+    cJSON_AddStringToObject(root, "current_version", st.current_version);
+    cJSON_AddStringToObject(root, "latest_version", st.latest_version);
+    cJSON_AddStringToObject(root, "published_at", st.published_at);
+    cJSON_AddStringToObject(root, "notes", st.notes);
+    cJSON_AddStringToObject(root, "error", st.error_msg);
+    cJSON_AddNumberToObject(root, "progress", st.progress_pct);
+    cJSON_AddNumberToObject(root, "bytes_read", (double)st.bytes_read);
+    cJSON_AddNumberToObject(root, "total_bytes", (double)st.total_bytes);
+    return send_json(req, root, NULL);
+}
+
+static esp_err_t api_ota_github_check_post(httpd_req_t *req)
+{
+    esp_err_t err = github_ota_start_check();
+    if (err == ESP_ERR_INVALID_STATE) {
+        return send_err_msg(req, "409 Conflict", "Update-Check oder Download laeuft bereits");
+    }
+    if (err != ESP_OK) {
+        return send_err_msg(req, "500 Internal Server Error", "Check konnte nicht gestartet werden");
+    }
+    return send_ok_msg(req, "Checking GitHub release...");
+}
+
+static esp_err_t api_ota_github_install_post(httpd_req_t *req)
+{
+    esp_err_t err = github_ota_start_install();
+    if (err == ESP_ERR_INVALID_STATE) {
+        return send_err_msg(req, "409 Conflict", "Bitte zuerst nach Update suchen (oder Update laeuft bereits)");
+    }
+    if (err != ESP_OK) {
+        return send_err_msg(req, "500 Internal Server Error", "OTA-Start fehlgeschlagen");
+    }
+    return send_ok_msg(req, "GitHub OTA started");
+}
+
 static esp_err_t api_reboot_post(httpd_req_t *req)
 {
     esp_err_t resp = send_ok_msg(req, "Rebooting...");
@@ -680,7 +741,7 @@ esp_err_t web_server_start(bool ap_mode, const web_server_cbs_t *cbs)
     cfg.server_port = 80;
     cfg.max_open_sockets = 4;
     cfg.lru_purge_enable = true;
-    cfg.max_uri_handlers = 22;
+    cfg.max_uri_handlers = 26;
     cfg.stack_size = 6144;
     cfg.uri_match_fn = httpd_uri_match_wildcard;
 
@@ -705,6 +766,9 @@ esp_err_t web_server_start(bool ap_mode, const web_server_cbs_t *cbs)
         { "/api/matter/open_window",  HTTP_POST, api_matter_open_window_post, NULL, false, false, NULL },
         { "/api/matter/reset",        HTTP_POST, api_matter_reset_post,       NULL, false, false, NULL },
         { "/api/ota",                 HTTP_POST, api_ota_post,                NULL, false, false, NULL },
+        { "/api/ota/github/status",   HTTP_GET,  api_ota_github_status_get,   NULL, false, false, NULL },
+        { "/api/ota/github/check",    HTTP_POST, api_ota_github_check_post,   NULL, false, false, NULL },
+        { "/api/ota/github/install",  HTTP_POST, api_ota_github_install_post, NULL, false, false, NULL },
         { "/api/reboot",              HTTP_POST, api_reboot_post,             NULL, false, false, NULL },
         { "/api/factory_reset",       HTTP_POST, api_factory_reset_post,      NULL, false, false, NULL },
         { "/ws",                      HTTP_GET,  ws_handler,                  NULL, true,  false, NULL },

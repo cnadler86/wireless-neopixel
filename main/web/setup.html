@@ -48,6 +48,10 @@ input:user-valid{border-color:var(--ok)}
 .btn{width:100%;padding:11px 14px;border:0;border-radius:10px;font-size:.95rem;font-weight:600;cursor:pointer;background:var(--accent);color:#fff;margin-top:12px}
 .btn.sec{background:transparent;color:var(--fg);border:1px solid var(--border)}
 .btn:disabled{opacity:.55;cursor:wait}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{padding-right:44px}
+.pw-eye{position:absolute;right:6px;background:transparent;border:0;color:var(--muted);cursor:pointer;padding:6px 8px;border-radius:7px;font-size:1.05rem;line-height:1}
+.pw-eye:hover{color:var(--fg)}
 .nets{display:grid;gap:6px;margin-top:10px;max-height:220px;overflow:auto}
 .net{display:flex;justify-content:space-between;align-items:center;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);cursor:pointer;text-align:left;width:100%;font-size:.9rem}
 .net:hover{border-color:var(--accent)}
@@ -77,7 +81,10 @@ input:user-valid{border-color:var(--ok)}
       <input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="MeinWLAN">
 
       <label for="pass">WLAN-Passwort</label>
-      <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Passwort (leer bei offenem WLAN)">
+      <div class="pw-wrap">
+        <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Passwort (leer bei offenem WLAN)">
+        <button id="togglePass" class="pw-eye" type="button" aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen/verbergen">👁</button>
+      </div>
 
       <label for="host">Gerätename / Hostname</label>
       <input id="host" name="host" maxlength="32" pattern="[a-zA-Z0-9-]{1,32}" value="wifi-neopixel" placeholder="wifi-neopixel">
@@ -109,6 +116,14 @@ async function scan(){
   finally{$('scanBtn').disabled=false;}
 }
 $('scanBtn').onclick=scan;
+$('togglePass').onclick=()=>{
+  const inp=$('pass'),btn=$('togglePass');
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  btn.setAttribute('aria-pressed',String(show));
+  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
+  btn.textContent=show?'🙈':'👁';
+};
 $('wifiForm').onsubmit=async e=>{
   e.preventDefault();
   const ssid=$('ssid').value.trim();

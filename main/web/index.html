@@ -165,8 +165,8 @@ select,input[type=number],input[type=time]{width:100%;padding:9px 10px;border:1p
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let ws, st={on:false,r:100,g:100,b:100,brightness:255,ct:250,effect:0,effect_speed:2,effect_wait_ms:100,timer_active:false,timer_remaining:0,timer_deep_sleep:false};
-let debT;
+let ws, st={on:false,r:100,g:100,b:100,brightness:255,ct:250,effect:0,effect_speed:2,effect_wait_ms:100,timer_active:false,timer_remaining:0,timer_deep_sleep:false,default_deep_sleep:false};
+let debT, userSetDeepSleep=false;
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));};
 const debounce=(fn,ms)=>{clearTimeout(debT);debT=setTimeout(fn,ms);};
 function toast(t,c){const m=$('msg');m.textContent=t;m.className='banner show '+(c||'');clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove('show'),3500);}
@@ -239,7 +239,12 @@ function renderUI(){
   $('fxSpeedVal').textContent=st.effect_speed||2;
   $('fxWait').value=st.effect_wait_ms||100;
   $('fxWaitVal').textContent=(st.effect_wait_ms||100)+' ms';
-  $('deepSleepChk').checked=!!st.timer_deep_sleep;
+  if(st.timer_active){
+    $('deepSleepChk').checked=!!st.timer_deep_sleep;
+    userSetDeepSleep=false;
+  }else if(!userSetDeepSleep){
+    $('deepSleepChk').checked=!!st.default_deep_sleep;
+  }
 
   if(st.timer_active && st.timer_remaining>0){
     const h=Math.floor(st.timer_remaining/3600),m=Math.floor((st.timer_remaining%3600)/60),s=st.timer_remaining%60;
@@ -267,6 +272,7 @@ $('fxMode').onchange=()=>{st.effect=+$('fxMode').value;$('fxParams').style.displ
 $('fxSpeed').oninput=e=>{$('fxSpeedVal').textContent=e.target.value;debounce(pushFx,60);};
 $('fxWait').oninput=e=>{$('fxWaitVal').textContent=e.target.value+' ms';debounce(pushFx,60);};
 
+$('deepSleepChk').onchange=()=>{userSetDeepSleep=true;};
 $('setDelayBtn').onclick=()=>{
   const v=parseInt($('delayMin').value,10);
   if(!v||v<1){toast('Bitte Minuten (1–1440) eingeben.','err');return;}
