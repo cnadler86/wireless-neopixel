@@ -168,6 +168,7 @@ static esp_err_t api_config_get(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "default_r", cfg.default_r);
     cJSON_AddNumberToObject(root, "default_g", cfg.default_g);
     cJSON_AddNumberToObject(root, "default_b", cfg.default_b);
+    cJSON_AddNumberToObject(root, "default_brightness", cfg.default_brightness);
     cJSON_AddNumberToObject(root, "default_timer_min", cfg.default_timer_min);
     cJSON_AddNumberToObject(root, "timer_deep_sleep", cfg.timer_deep_sleep);
     cJSON_AddNumberToObject(root, "wakeup_pin", cfg.wakeup_pin);
@@ -249,11 +250,28 @@ static esp_err_t api_save_color_post(httpd_req_t *req)
 {
     led_state_t st;
     led_controller_get_state(&st);
-    esp_err_t err = app_config_save_default_color(st.r, st.g, st.b);
+
+    uint8_t r = st.r, g = st.g, b = st.b, bright = st.brightness;
+    if (req->content_len > 0) {
+        cJSON *root = read_json_body(req);
+        if (root) {
+            cJSON *jr = cJSON_GetObjectItem(root, "r");
+            cJSON *jg = cJSON_GetObjectItem(root, "g");
+            cJSON *jb = cJSON_GetObjectItem(root, "b");
+            cJSON *jbr = cJSON_GetObjectItem(root, "brightness");
+            if (cJSON_IsNumber(jr)) r = (uint8_t)(jr->valueint < 0 ? 0 : (jr->valueint > 255 ? 255 : jr->valueint));
+            if (cJSON_IsNumber(jg)) g = (uint8_t)(jg->valueint < 0 ? 0 : (jg->valueint > 255 ? 255 : jg->valueint));
+            if (cJSON_IsNumber(jb)) b = (uint8_t)(jb->valueint < 0 ? 0 : (jb->valueint > 255 ? 255 : jb->valueint));
+            if (cJSON_IsNumber(jbr)) bright = (uint8_t)(jbr->valueint < 1 ? 1 : (jbr->valueint > 255 ? 255 : jbr->valueint));
+            cJSON_Delete(root);
+        }
+    }
+
+    esp_err_t err = app_config_save_default_color(r, g, b, bright);
     if (err != ESP_OK) {
         return send_err_msg(req, "500 Internal Server Error", "Speichern fehlgeschlagen");
     }
-    return send_ok_msg(req, "Color saved");
+    return send_ok_msg(req, "Color and brightness saved");
 }
 
 static esp_err_t api_system_get(httpd_req_t *req)

@@ -31,6 +31,7 @@ typedef struct {
     uint8_t  default_r;
     uint8_t  default_g;
     uint8_t  default_b;
+    uint8_t  default_brightness; // 1..255
 
     uint16_t default_timer_min; // 0 = disabled
     uint8_t  timer_deep_sleep;  // 0 = LED off only, 1 = fade out & deep sleep
@@ -64,7 +65,7 @@ esp_err_t app_config_save_led(uint8_t pin,
                               int8_t wakeup_pin,
                               const char *timezone);
 
-esp_err_t app_config_save_default_color(uint8_t r, uint8_t g, uint8_t b);
+esp_err_t app_config_save_default_color(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness);
 esp_err_t app_config_factory_reset(void);
 
 #ifdef __cplusplus

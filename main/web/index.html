@@ -50,7 +50,13 @@ nav a.active{background:var(--accent);color:#fff;border-color:transparent}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgb(0 0 0/.05)}
 .card h2{margin:0 0 12px;font-size:1.05rem}
 .wheel-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
-#wheel{touch-action:none;cursor:crosshair;border-radius:50%;max-width:100%}
+.wheel-stage{position:relative;width:230px;max-width:100%;aspect-ratio:1}
+#wheel{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;border-radius:50%}
+.wheel-marker{position:absolute;width:20px;height:20px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1.5px rgb(0 0 0/.55),0 2px 6px rgb(0 0 0/.35);transform:translate(-50%,-50%);pointer-events:none;left:50%;top:50%;background:rgb(100,100,100)}
+#ct{appearance:none;-webkit-appearance:none;height:10px;border-radius:999px;background:linear-gradient(to right,#ff9d3b,#fff3e0,#d8ecff);border:1px solid var(--border);padding:0;cursor:pointer}
+#ct::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--card);border:2px solid var(--fg);box-shadow:0 1px 4px rgb(0 0 0/.3)}
+#ct::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--card);border:2px solid var(--fg);box-shadow:0 1px 4px rgb(0 0 0/.3)}
+.ct-scale{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-top:2px}
 .preview{display:flex;align-items:center;gap:10px;width:100%}
 .swatch-big{width:42px;height:42px;border-radius:10px;border:2px solid var(--border);flex-shrink:0}
 .swatches{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
@@ -95,7 +101,10 @@ select,input[type=number],input[type=time]{width:100%;padding:9px 10px;border:1p
     <section class="card">
       <h2>Farbe &amp; Helligkeit</h2>
       <div class="wheel-wrap">
-        <canvas id="wheel" width="230" height="230" aria-label="Farbkreis"></canvas>
+        <div class="wheel-stage">
+          <canvas id="wheel" width="230" height="230" aria-label="Farbkreis"></canvas>
+          <div id="wheelMarker" class="wheel-marker" aria-hidden="true"></div>
+        </div>
         <div class="preview">
           <div id="colorBox" class="swatch-big"></div>
           <div style="flex:1">
@@ -113,7 +122,8 @@ select,input[type=number],input[type=time]{width:100%;padding:9px 10px;border:1p
       </div>
       <div class="field">
         <label for="ct"><span>Farbtemperatur (Weiß)</span><span id="ctVal">4000 K</span></label>
-        <input id="ct" type="range" min="153" max="500" value="250">
+        <input id="ct" type="range" min="2000" max="6536" value="4000">
+        <div class="ct-scale"><span>Warm (2000 K)</span><span>Kalt (6536 K)</span></div>
       </div>
 
       <button id="pwrBtn" class="btn full pwr off" type="button">AUS</button>
@@ -195,6 +205,20 @@ function hsv2rgb(h,s,v){
   else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];
   return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
 }
+function rgb2hsv(r,g,b){
+  r/=255;g/=255;b/=255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+  let h=0;
+  if(d!==0){
+    if(max===r)h=((g-b)/d)%6;
+    else if(max===g)h=(b-r)/d+2;
+    else h=(r-g)/d+4;
+    h*=60;if(h<0)h+=360;
+  }
+  return [h,max===0?0:d/max,max];
+}
+const k2m=k=>Math.min(500,Math.max(153,Math.round(1000000/k)));
+const m2k=m=>Math.min(6536,Math.max(2000,Math.round(1000000/(m||250))));
 let dragging=false;
 function pickAt(e){
   const rect=cv.getBoundingClientRect();
@@ -221,8 +245,15 @@ cv.addEventListener('pointerup',()=>{dragging=false;});
 });
 
 function renderColor(){
-  $('colorBox').style.background=`rgb(${st.r},${st.g},${st.b})`;
+  const col=`rgb(${st.r},${st.g},${st.b})`;
+  $('colorBox').style.background=col;
   $('rgbLabel').textContent=`RGB(${st.r}, ${st.g}, ${st.b})`;
+  const [h,s]=rgb2hsv(st.r,st.g,st.b);
+  const rad=h*Math.PI/180;
+  const mk=$('wheelMarker');
+  mk.style.left=(50+Math.cos(rad)*s*50)+'%';
+  mk.style.top=(50+Math.sin(rad)*s*50)+'%';
+  mk.style.background=col;
 }
 function renderUI(){
   renderColor();
@@ -231,8 +262,9 @@ function renderUI(){
   p.className='btn full pwr '+(st.on?'on':'off');
   $('bright').value=st.brightness;
   $('brightVal').textContent=Math.round(st.brightness*100/255)+'%';
-  $('ct').value=st.ct||250;
-  $('ctVal').textContent=Math.round(1000000/(st.ct||250))+' K';
+  const k=m2k(st.ct||250);
+  $('ct').value=k;
+  $('ctVal').textContent=k+' K';
   $('fxMode').value=String(st.effect||0);
   $('fxParams').style.display=(st.effect>0)?'block':'none';
   $('fxSpeed').value=st.effect_speed||2;
@@ -265,8 +297,8 @@ function connectWS(){
 }
 
 $('pwrBtn').onclick=()=>send({type:'toggle'});
-$('bright').oninput=e=>{const v=+e.target.value;$('brightVal').textContent=Math.round(v*100/255)+'%';debounce(()=>send({type:'brightness',value:v}),40);};
-$('ct').oninput=e=>{const v=+e.target.value;$('ctVal').textContent=Math.round(1000000/v)+' K';debounce(()=>send({type:'ct',mireds:v}),50);};
+$('bright').oninput=e=>{const v=+e.target.value;st.brightness=v;$('brightVal').textContent=Math.round(v*100/255)+'%';debounce(()=>send({type:'brightness',value:v}),40);};
+$('ct').oninput=e=>{const k=+e.target.value;const m=k2m(k);st.ct=m;$('ctVal').textContent=k+' K';debounce(()=>send({type:'ct',mireds:m}),50);};
 const pushFx=()=>send({type:'effect',effect:+$('fxMode').value,speed:+$('fxSpeed').value,wait_ms:+$('fxWait').value});
 $('fxMode').onchange=()=>{st.effect=+$('fxMode').value;$('fxParams').style.display=st.effect>0?'block':'none';pushFx();};
 $('fxSpeed').oninput=e=>{$('fxSpeedVal').textContent=e.target.value;debounce(pushFx,60);};
@@ -286,13 +318,18 @@ $('setTimeBtn').onclick=()=>{
 $('cancelTmrBtn').onclick=()=>send({type:'timer',timer_type:'cancel'});
 $('saveColBtn').onclick=async()=>{
   try{
-    const r=await fetch('/api/save_color',{method:'POST'});
+    const r=await fetch('/api/save_color',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({r:st.r,g:st.g,b:st.b,brightness:+$('bright').value})
+    });
     const d=await r.json();
-    toast(d.status==='ok'?'Standardfarbe in NVS gespeichert!':(d.message||'Fehler'),'ok');
+    toast(d.status==='ok'?'Standardfarbe & Helligkeit in NVS gespeichert!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
   }catch(_){toast('Speichern fehlgeschlagen','err');}
 };
 
 drawWheel();
+renderColor();
 connectWS();
 </script>
 </body>

@@ -240,7 +240,7 @@ esp_err_t led_controller_init(const app_config_t *cfg)
     s_state.r = cfg->default_r;
     s_state.g = cfg->default_g;
     s_state.b = cfg->default_b;
-    s_state.brightness = 255;
+    s_state.brightness = cfg->default_brightness ? cfg->default_brightness : 255;
     s_state.effect = LED_EFFECT_SOLID;
 
     esp_err_t err = create_strip_locked(cfg->led_pin, cfg->led_count, cfg->color_order);

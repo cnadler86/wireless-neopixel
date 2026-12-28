@@ -106,6 +106,7 @@ static void set_defaults(app_config_t *c)
     c->default_r = 100;
     c->default_g = 100;
     c->default_b = 100;
+    c->default_brightness = 255;
     c->default_timer_min = 0;
     c->timer_deep_sleep = 0;
     c->wakeup_pin = -1;
@@ -162,6 +163,7 @@ esp_err_t app_config_init(void)
         if (nvs_get_u8(h, "def_r", &u8) == ESP_OK) s_cfg.default_r = u8;
         if (nvs_get_u8(h, "def_g", &u8) == ESP_OK) s_cfg.default_g = u8;
         if (nvs_get_u8(h, "def_b", &u8) == ESP_OK) s_cfg.default_b = u8;
+        if (nvs_get_u8(h, "def_bright", &u8) == ESP_OK && u8 >= 1) s_cfg.default_brightness = u8;
         if (nvs_get_u16(h, "def_timer", &u16) == ESP_OK) {
             s_cfg.default_timer_min = u16;
         }
@@ -320,8 +322,10 @@ esp_err_t app_config_save_led(uint8_t pin,
     return err;
 }
 
-esp_err_t app_config_save_default_color(uint8_t r, uint8_t g, uint8_t b)
+esp_err_t app_config_save_default_color(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness)
 {
+    if (brightness < 1) brightness = 1;
+
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
@@ -333,15 +337,17 @@ esp_err_t app_config_save_default_color(uint8_t r, uint8_t g, uint8_t b)
     s_cfg.default_r = r;
     s_cfg.default_g = g;
     s_cfg.default_b = b;
+    s_cfg.default_brightness = brightness;
 
     err = nvs_set_u8(h, "def_r", r);
     if (err == ESP_OK) err = nvs_set_u8(h, "def_g", g);
     if (err == ESP_OK) err = nvs_set_u8(h, "def_b", b);
+    if (err == ESP_OK) err = nvs_set_u8(h, "def_bright", brightness);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
 
     xSemaphoreGive(s_mutex);
-    ESP_LOGI(TAG, "Saved default color: R=%u G=%u B=%u", r, g, b);
+    ESP_LOGI(TAG, "Saved default color/brightness: R=%u G=%u B=%u Br=%u", r, g, b, brightness);
     return err;
 }
 
