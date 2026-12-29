@@ -5,6 +5,7 @@
 #include <esp_matter.h>
 #include <esp_matter_console.h>
 #include <app/server/CommissioningWindowManager.h>
+#include <app/server/Dnssd.h>
 #include <app/server/Server.h>
 #include <setup_payload/OnboardingCodesUtil.h>
 #include "wifi_manager.h"
@@ -20,17 +21,73 @@ static uint16_t s_light_endpoint_id = 0;
 static bool s_started = false;
 static bool s_updating_from_led = false;
 
-// Track Matter's current H/S and X/Y pairs so updating one attribute uses the latest partner
+// Track Matter's current state so we avoid echo loops and redundant updates
+static bool     s_has_synced = false;
+static bool     s_last_on = true;
+static uint8_t  s_last_br = 254;
 static uint8_t  s_last_hue = 0;      // 0..254
 static uint8_t  s_last_sat = 0;      // 0..254
 static uint16_t s_last_x = 24939;
 static uint16_t s_last_y = 24701;
+
+static uint8_t to_matter_level(uint8_t bright)
+{
+    return bright > 254 ? 254 : (bright < 1 ? 1 : bright);
+}
+
+static void refresh_operational_dnssd(void)
+{
+    auto &srv = chip::Server::GetInstance();
+    if (srv.GetFabricTable().FabricCount() > 0 &&
+        !srv.GetCommissioningWindowManager().IsCommissioningWindowOpen()) {
+        chip::app::DnssdServer::Instance().StartServer(chip::Dnssd::CommissioningMode::kDisabled);
+    }
+}
+
+static void push_matter_defaults_on_chip_thread(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness, bool set_on, bool on_val)
+{
+    s_updating_from_led = true;
+
+    if (set_on) {
+        esp_matter_attr_val_t val = esp_matter_bool(on_val);
+        attribute::update(s_light_endpoint_id, OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
+        s_last_on = on_val;
+    }
+
+    uint8_t level = to_matter_level(brightness);
+    esp_matter_attr_val_t val = esp_matter_nullable_uint8(level);
+    attribute::update(s_light_endpoint_id, LevelControl::Id, LevelControl::Attributes::StartUpCurrentLevel::Id, &val);
+    val = esp_matter_nullable_uint8(level);
+    attribute::update(s_light_endpoint_id, LevelControl::Id, LevelControl::Attributes::OnLevel::Id, &val);
+    val = esp_matter_nullable_uint8(level);
+    attribute::update(s_light_endpoint_id, LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id, &val);
+    s_last_br = level;
+
+    uint16_t h360 = 0;
+    uint8_t s255 = 0, v255 = 0;
+    led_rgb_to_hsv(r, g, b, &h360, &s255, &v255);
+    uint8_t mh = (uint8_t)((uint32_t)h360 * 254U / 360U);
+    uint8_t ms = (uint8_t)((uint32_t)s255 * 254U / 255U);
+
+    val = esp_matter_uint8(mh);
+    attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentHue::Id, &val);
+    val = esp_matter_uint8(ms);
+    attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentSaturation::Id, &val);
+    s_last_hue = mh;
+    s_last_sat = ms;
+    s_has_synced = true;
+
+    s_updating_from_led = false;
+}
 
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t arg)
 {
     switch (event->Type) {
         case chip::DeviceLayer::DeviceEventType::kInterfaceIpAddressChanged:
             ESP_LOGI(TAG, "Matter: Interface IP address changed");
+            if (s_started) {
+                refresh_operational_dnssd();
+            }
             break;
         case chip::DeviceLayer::DeviceEventType::kCommissioningSessionStarted:
             ESP_LOGI(TAG, "Matter: Commissioning session started (PASE)");
@@ -40,7 +97,8 @@ static void app_event_cb(const ChipDeviceEvent *event, intptr_t arg)
             break;
         case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
             ESP_LOGI(TAG, "Matter: Commissioning complete!");
-            wifi_manager_set_power_save(true);
+            // Keep PS_NONE so Apple Home / Matter multicast DNS-SD stays reliable
+            wifi_manager_set_power_save(false);
             led_controller_flash_feedback(0, 255, 80, 2);
             break;
         case chip::DeviceLayer::DeviceEventType::kFailSafeTimerExpired:
@@ -68,7 +126,8 @@ static void app_event_cb(const ChipDeviceEvent *event, intptr_t arg)
                     }
                 });
             } else {
-                wifi_manager_set_power_save(true);
+                wifi_manager_set_power_save(false);
+                refresh_operational_dnssd();
             }
             break;
         case chip::DeviceLayer::DeviceEventType::kFabricCommitted:
@@ -121,11 +180,17 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type,
     }
 
     if (cluster_id == OnOff::Id && attribute_id == OnOff::Attributes::OnOff::Id) {
+        s_last_on = val->val.b;
         ESP_LOGI(TAG, "Matter -> OnOff: %d", val->val.b);
         led_controller_set_on(val->val.b, LED_SRC_MATTER);
     } else if (cluster_id == LevelControl::Id && attribute_id == LevelControl::Attributes::CurrentLevel::Id) {
         uint8_t level = val->val.u8;
+        if (level == 0xFF) {
+            return ESP_OK; // ignore Matter null sentinel
+        }
         if (level < 1) level = 1;
+        if (level > 254) level = 254;
+        s_last_br = level;
         ESP_LOGI(TAG, "Matter -> Level: %u", level);
         led_controller_set_brightness(level, LED_SRC_MATTER);
     } else if (cluster_id == ColorControl::Id) {
@@ -173,11 +238,14 @@ esp_err_t matter_bridge_start(const led_state_t *initial_state)
     uint8_t init_br = 254;
     if (initial_state) {
         init_on = initial_state->on;
-        init_br = initial_state->brightness > 254 ? 254 : (initial_state->brightness < 1 ? 1 : initial_state->brightness);
+        init_br = to_matter_level(initial_state->brightness);
         led_rgb_to_hsv(initial_state->r, initial_state->g, initial_state->b, &h360, &s255, &v255);
     }
+    s_last_on = init_on;
+    s_last_br = init_br;
     s_last_hue = (uint8_t)((uint32_t)h360 * 254U / 360U);
     s_last_sat = (uint8_t)((uint32_t)s255 * 254U / 255U);
+    s_has_synced = false;
 
     extended_color_light::config_t light_config;
     light_config.on_off.on_off = init_on;
@@ -211,13 +279,26 @@ esp_err_t matter_bridge_start(const led_state_t *initial_state)
     s_light_endpoint_id = endpoint::get_id(ep);
     ESP_LOGI(TAG, "Created Extended Color Light endpoint id=%u", s_light_endpoint_id);
 
+    // Guard against CHIP cluster init callbacks overwriting app defaults from stale chip-kvs
+    s_updating_from_led = true;
     esp_err_t err = esp_matter::start(app_event_cb);
+    s_updating_from_led = false;
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_matter::start failed: %s", esp_err_to_name(err));
         return err;
     }
 
     s_started = true;
+
+    // Force Matter's persisted startup & live attributes to match our NVS boot defaults
+    if (initial_state) {
+        led_state_t snap = *initial_state;
+        chip::DeviceLayer::SystemLayer().ScheduleLambda([snap]() {
+            push_matter_defaults_on_chip_thread(snap.r, snap.g, snap.b, snap.brightness, true, snap.on);
+            ESP_LOGI(TAG, "Synced boot defaults to Matter (on=%d, level=%u, rgb=%u,%u,%u)",
+                     snap.on, to_matter_level(snap.brightness), snap.r, snap.g, snap.b);
+        });
+    }
 
     // Print On-Network onboarding codes to serial log
     PrintOnboardingCodes(chip::RendezvousInformationFlags(chip::RendezvousInformationFlag::kOnNetwork));
@@ -240,8 +321,11 @@ void matter_bridge_on_network_ready(void)
             } else {
                 ESP_LOGW(TAG, "Matter: OpenBasicCommissioningWindow returned %" CHIP_ERROR_FORMAT, err.Format());
             }
-        } else if (server.GetFabricTable().FabricCount() > 0 && !mgr.IsCommissioningWindowOpen()) {
-            wifi_manager_set_power_save(true);
+        } else if (server.GetFabricTable().FabricCount() > 0) {
+            // Stay in PS_NONE so Apple Home mDNS/CASE reconnect works reliably after power-on
+            wifi_manager_set_power_save(false);
+            refresh_operational_dnssd();
+            ESP_LOGI(TAG, "Matter: Refreshed operational DNS-SD server (PS_NONE)");
         }
     });
 }
@@ -254,27 +338,49 @@ void matter_bridge_sync_from_led(const led_state_t *state)
     chip::DeviceLayer::SystemLayer().ScheduleLambda([snap]() {
         s_updating_from_led = true;
 
-        esp_matter_attr_val_t val = esp_matter_bool(snap.on);
-        attribute::update(s_light_endpoint_id, OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
+        if (!s_has_synced || s_last_on != snap.on) {
+            esp_matter_attr_val_t val = esp_matter_bool(snap.on);
+            attribute::update(s_light_endpoint_id, OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
+            s_last_on = snap.on;
+        }
 
-        uint8_t level = snap.brightness > 254 ? 254 : (snap.brightness < 1 ? 1 : snap.brightness);
-        val = esp_matter_nullable_uint8(level);
-        attribute::update(s_light_endpoint_id, LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id, &val);
+        uint8_t level = to_matter_level(snap.brightness);
+        if (!s_has_synced || s_last_br != level) {
+            esp_matter_attr_val_t val = esp_matter_nullable_uint8(level);
+            attribute::update(s_light_endpoint_id, LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id, &val);
+            s_last_br = level;
+        }
 
         uint16_t h360 = 0;
         uint8_t s255 = 0, v255 = 0;
         led_rgb_to_hsv(snap.r, snap.g, snap.b, &h360, &s255, &v255);
         uint8_t mh = (uint8_t)((uint32_t)h360 * 254U / 360U);
         uint8_t ms = (uint8_t)((uint32_t)s255 * 254U / 255U);
-        s_last_hue = mh;
-        s_last_sat = ms;
 
-        val = esp_matter_uint8(mh);
-        attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentHue::Id, &val);
-        val = esp_matter_uint8(ms);
-        attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentSaturation::Id, &val);
+        if (!s_has_synced || s_last_hue != mh) {
+            esp_matter_attr_val_t val = esp_matter_uint8(mh);
+            attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentHue::Id, &val);
+            s_last_hue = mh;
+        }
+        if (!s_has_synced || s_last_sat != ms) {
+            esp_matter_attr_val_t val = esp_matter_uint8(ms);
+            attribute::update(s_light_endpoint_id, ColorControl::Id, ColorControl::Attributes::CurrentSaturation::Id, &val);
+            s_last_sat = ms;
+        }
 
+        s_has_synced = true;
         s_updating_from_led = false;
+    });
+}
+
+void matter_bridge_sync_defaults(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness)
+{
+    if (!s_started) return;
+
+    chip::DeviceLayer::SystemLayer().ScheduleLambda([r, g, b, brightness]() {
+        push_matter_defaults_on_chip_thread(r, g, b, brightness, false, false);
+        ESP_LOGI(TAG, "Updated Matter startup defaults (level=%u, rgb=%u,%u,%u)",
+                 to_matter_level(brightness), r, g, b);
     });
 }
 

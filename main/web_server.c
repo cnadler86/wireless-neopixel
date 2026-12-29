@@ -271,6 +271,7 @@ static esp_err_t api_save_color_post(httpd_req_t *req)
     if (err != ESP_OK) {
         return send_err_msg(req, "500 Internal Server Error", "Speichern fehlgeschlagen");
     }
+    matter_bridge_sync_defaults(r, g, b, bright);
     return send_ok_msg(req, "Color and brightness saved");
 }
 
