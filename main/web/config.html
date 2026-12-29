@@ -8,116 +8,150 @@
 <style>
 :root{
   color-scheme:light dark;
-  --bg-l:#f3f5f9;--bg-d:#0f1218;
-  --card-l:#ffffff;--card-d:#181d27;
+  --bg-l:#f3f5f9;--bg-d:#0e1117;
+  --card-l:#ffffff;--card-d:#171c26;
+  --surface-l:#e9eef6;--surface-d:#212836;
   --fg-l:#161a22;--fg-d:#eef2f8;
-  --muted-l:#5b6475;--muted-d:#9aa4b6;
-  --border-l:#dbe1ec;--border-d:#2a3242;
+  --muted-l:#525c6e;--muted-d:#9aa4b6;
+  --border-l:#cfd7e5;--border-d:#2c3547;
   --accent-l:#2563eb;--accent-d:#60a5fa;
+  --accent-fg-l:#ffffff;--accent-fg-d:#0b1220;
   --ok-l:#15803d;--ok-d:#4ade80;
   --err-l:#dc2626;--err-d:#f87171;
-  --bg:var(--bg-l);--card:var(--card-l);--fg:var(--fg-l);--muted:var(--muted-l);
-  --border:var(--border-l);--accent:var(--accent-l);--ok:var(--ok-l);--err:var(--err-l);
+  --bg:var(--bg-l);--card:var(--card-l);--surface:var(--surface-l);--fg:var(--fg-l);--muted:var(--muted-l);
+  --border:var(--border-l);--accent:var(--accent-l);--accent-fg:var(--accent-fg-l);
+  --ok:var(--ok-l);--err:var(--err-l);
+  --sb-thumb:var(--muted-l);--sb-track:var(--surface-l);
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:var(--bg-d);--card:var(--card-d);--fg:var(--fg-d);--muted:var(--muted-d);
-  --border:var(--border-d);--accent:var(--accent-d);--ok:var(--ok-d);--err:var(--err-d);}
+  :root{
+    --bg:var(--bg-d);--card:var(--card-d);--surface:var(--surface-d);--fg:var(--fg-d);--muted:var(--muted-d);
+    --border:var(--border-d);--accent:var(--accent-d);--accent-fg:var(--accent-fg-d);
+    --ok:var(--ok-d);--err:var(--err-d);
+    --sb-thumb:var(--muted-d);--sb-track:var(--surface-d);
+  }
 }
 @supports (color:light-dark(white,black)){
   :root{
     --bg:light-dark(var(--bg-l),var(--bg-d));
     --card:light-dark(var(--card-l),var(--card-d));
+    --surface:light-dark(var(--surface-l),var(--surface-d));
     --fg:light-dark(var(--fg-l),var(--fg-d));
     --muted:light-dark(var(--muted-l),var(--muted-d));
     --border:light-dark(var(--border-l),var(--border-d));
     --accent:light-dark(var(--accent-l),var(--accent-d));
+    --accent-fg:light-dark(var(--accent-fg-l),var(--accent-fg-d));
     --ok:light-dark(var(--ok-l),var(--ok-d));
     --err:light-dark(var(--err-l),var(--err-d));
+    --sb-thumb:light-dark(var(--muted-l),var(--muted-d));
+    --sb-track:light-dark(var(--surface-l),var(--surface-d));
   }
 }
+:root{scrollbar-color:var(--sb-thumb) var(--sb-track)}
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);accent-color:var(--accent);line-height:1.45}
-.wrap{max-width:900px;margin:0 auto;display:grid;gap:14px}
+:is(button,a,input,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:920px;margin:0 auto;display:grid;gap:14px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
-header h1{margin:0;font-size:1.35rem}
+header h1{margin:0;font-size:1.35rem;letter-spacing:-.01em}
 nav{display:flex;gap:8px}
-nav a{padding:7px 12px;border-radius:9px;text-decoration:none;font-weight:600;font-size:.88rem;border:1px solid var(--border);color:var(--fg);background:var(--card)}
-nav a.active{background:var(--accent);color:#fff;border-color:transparent}
+nav a{padding:8px 13px;border-radius:10px;text-decoration:none;font-weight:600;font-size:.88rem;border:1px solid var(--border);color:var(--fg);background:var(--card);min-height:40px;display:inline-flex;align-items:center}
+nav a.active{background:var(--accent);color:var(--accent-fg);border-color:transparent}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgb(0 0 0/.05)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:0 6px 20px rgb(0 0 0/.06)}
 .card h2{margin:0 0 10px;font-size:1.08rem}
 .sub{color:var(--muted);font-size:.86rem;margin:0 0 10px}
 label{display:block;font-size:.84rem;font-weight:600;margin:10px 0 4px}
-input[type=text],input[type=password],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font-size:.92rem}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:9px 11px;min-height:42px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--fg);font-size:.92rem}
+input[type=file]{width:100%;font-size:.88rem;padding:8px 0}
 input:user-invalid{border-color:var(--err)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.chk{display:flex;align-items:center;gap:8px;font-size:.88rem;margin:10px 0;font-weight:500;cursor:pointer}
-.chk input{width:18px;height:18px}
-.btn{padding:10px 14px;border:0;border-radius:10px;font-weight:600;font-size:.9rem;cursor:pointer;background:var(--accent);color:#fff}
+@media (max-width:440px){.row2{grid-template-columns:1fr}}
+.chk{display:flex;align-items:center;gap:10px;font-size:.88rem;margin:4px 0;min-block-size:44px;font-weight:500;cursor:pointer}
+.chk input[type=checkbox]{inline-size:1.2rem;block-size:1.2rem;margin:0;flex-shrink:0;cursor:pointer}
+.btn{padding:10px 14px;min-height:42px;border:0;border-radius:10px;font-weight:600;font-size:.9rem;cursor:pointer;background:var(--accent);color:var(--accent-fg);display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.full{width:100%}
-.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--border)}
+.btn.sec{background:var(--card);color:var(--fg);border:1px solid var(--border)}
+.btn.sec:hover{border-color:var(--accent)}
 .btn.danger{background:#dc2626;color:#fff}
 .btn:disabled{opacity:.55;cursor:wait}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.qr-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fff;color:#111;margin:10px 0}
+.qr-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;border:1px solid var(--border);border-radius:12px;background:#fff;color:#111;margin:10px 0}
 .qr-box img{width:200px;height:200px;image-rendering:pixelated}
 .code-pill{font-family:ui-monospace,monospace;font-size:1.05rem;font-weight:700;letter-spacing:.04em;padding:6px 12px;border-radius:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.86rem;margin:8px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:.86rem;margin:8px 0}
 .kv dt{color:var(--muted)}
 .kv dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;word-break:break-all}
-.nets{display:grid;gap:6px;margin:8px 0;max-height:170px;overflow:auto}
-.net{display:flex;justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer;font-size:.86rem;width:100%}
-.banner{padding:10px 12px;border-radius:9px;font-size:.9rem;border:1px solid var(--border);display:none}
-.banner.show{display:block}
-.banner.ok{border-color:var(--ok);color:var(--ok)}
-.banner.err{border-color:var(--err);color:var(--err)}
-progress{width:100%;height:14px;margin:8px 0;display:none}
+.nets{display:grid;gap:6px;margin:8px 0;max-height:180px;overflow:auto}
+.net{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;min-height:42px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);cursor:pointer;font-size:.86rem;width:100%;text-align:left}
+.net:hover{border-color:var(--accent)}
+.net-ssid{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.net-rssi{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.8rem;flex-shrink:0}
+progress{width:100%;height:12px;margin:8px 0;border-radius:999px;overflow:hidden}
 .pw-wrap{position:relative;display:flex;align-items:center}
 .pw-wrap input{padding-right:44px}
-.pw-eye{position:absolute;right:6px;background:transparent;border:0;color:var(--muted);cursor:pointer;padding:6px 8px;border-radius:7px;font-size:1.05rem;line-height:1}
-.pw-eye:hover{color:var(--fg)}
-.ota-box{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);margin:10px 0}
+.pw-eye{position:absolute;right:4px;background:transparent;border:0;color:var(--muted);cursor:pointer;width:36px;height:36px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
+.pw-eye:hover{color:var(--fg);background:var(--surface)}
+.ota-box{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);margin:10px 0}
+.badge{font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted)}
+.badge.ok{color:var(--ok);border-color:var(--ok)}
+.badge.err{color:var(--err);border-color:var(--err)}
+.badge.busy{color:var(--accent);border-color:var(--accent)}
 details{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
-summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
+summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);padding:6px 0;min-height:36px}
+
+/* Native confirmation dialog */
+dialog#confirmDlg{
+  max-width:420px;width:calc(100% - 32px);padding:20px;border-radius:16px;
+  border:1px solid var(--border);background:var(--card);color:var(--fg);
+  box-shadow:0 20px 50px rgb(0 0 0/.32);
+}
+dialog#confirmDlg:modal{overscroll-behavior:contain}
+dialog#confirmDlg::backdrop{background:rgb(0 0 0/.48);backdrop-filter:blur(2px);overflow:hidden;overscroll-behavior:contain}
+dialog#confirmDlg h1{margin:0 0 8px;font-size:1.1rem}
+dialog#confirmDlg p{margin:0 0 16px;color:var(--muted);font-size:.9rem}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+
+/* Top-layer toast notifications */
+.toast-region{position:fixed;inset:auto 16px 16px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:100}
+.toast{
+  margin:0;padding:10px 12px 10px 14px;border-radius:12px;border:1px solid var(--border);
+  background:var(--card);color:var(--fg);box-shadow:0 10px 28px rgb(0 0 0/.22);
+  max-width:min(460px,calc(100vw - 32px));width:fit-content;
+  display:none;align-items:center;gap:10px;font-size:.9rem;font-weight:500;pointer-events:auto;
+}
+.toast.ok{border-color:var(--ok);color:var(--ok)}
+.toast.err{border-color:var(--err);color:var(--err)}
+.toast:is(:popover-open,.\:popover-open,.is-open){display:flex;position:fixed;inset:auto auto 16px 50%;transform:translateX(-50%);margin:0}
+@media (prefers-reduced-motion:no-preference){
+  .toast{opacity:0;transition:opacity 160ms ease,translate 160ms ease;transition-behavior:allow-discrete}
+  .toast:is(:popover-open,.\:popover-open,.is-open){opacity:1;translate:0 0}
+  @starting-style{.toast:is(:popover-open,.\:popover-open,.is-open){opacity:0;translate:0 8px}}
+}
+.toast-close{background:transparent;border:0;color:inherit;cursor:pointer;padding:4px 6px;border-radius:6px;line-height:1;font-size:1.1rem;opacity:.75;min-width:28px;min-height:28px}
+.toast-close:hover{opacity:1;background:var(--surface)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--sb-thumb);border-radius:999px}
+  ::-webkit-scrollbar-track{background:var(--sb-track)}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>Konfiguration &amp; Matter</h1>
-    <nav>
+    <nav aria-label="Hauptnavigation">
       <a href="/">Steuerung</a>
       <a href="/config" class="active" aria-current="page">Konfiguration &amp; Matter</a>
     </nav>
   </header>
 
-  <div id="msg" class="banner" role="status" aria-live="polite"></div>
-
-  <div class="grid">
-    <!-- Matter & QR Code -->
+  <main class="grid">
+    <!-- NeoPixel Hardware Config -->
     <section class="card">
-      <h2>Matter Kopplung (On-Network)</h2>
-      <p class="sub">Scanne den QR-Code in Apple Home, Google Home, Home Assistant oder Alexa — direkt über dein lokales WLAN (ohne BLE).</p>
-      <div class="qr-box">
-        <img id="qrImg" src="/api/matter/qr.svg" alt="Matter QR-Code">
-        <div id="manualCode" class="code-pill">----</div>
-        <div id="qrPayload" style="font-size:.75rem;color:#475569;font-family:monospace"></div>
-      </div>
-      <dl class="kv">
-        <dt>Status:</dt><dd id="mStatus">Lade…</dd>
-        <dt>Fabrics:</dt><dd id="mFabrics">-</dd>
-        <dt>Pairing-Fenster:</dt><dd id="mWindow">-</dd>
-      </dl>
-      <div class="btns">
-        <button id="copyCodeBtn" class="btn sec" type="button">Code kopieren</button>
-        <button id="openWinBtn" class="btn" type="button">Pairing-Fenster öffnen (15 Min)</button>
-        <button id="resetMatterBtn" class="btn danger" type="button">Matter zurücksetzen</button>
-      </div>
-    </section>
-
-    <!-- NeoPixel Hardware Runtime Config -->
-    <section class="card">
-      <h2>NeoPixel Runtime-Konfiguration</h2>
+      <h2>NeoPixel Konfiguration</h2>
       <p class="sub">Änderungen an Pin, LED-Anzahl und Typ werden sofort ohne Neustart angewendet und in NVS gespeichert.</p>
       <form id="ledForm">
         <div class="row2">
@@ -147,7 +181,7 @@ summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
         </div>
         <div class="row2">
           <div>
-            <label for="defTimer">Auto-Timer bei Boot (Min, 0=aus)</label>
+            <label for="defTimer">Auto-Timer bei Boot</label>
             <input id="defTimer" type="number" min="0" max="1440" value="0">
           </div>
           <div>
@@ -173,9 +207,30 @@ summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
           <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Australien / Sydney (AEST/AEDT)</option>
           <option value="__custom__">Benutzerdefiniert (POSIX TZ)…</option>
         </select>
-        <input id="tzCustom" type="text" maxlength="47" placeholder="z.B. CET-1CEST,M3.5.0,M10.5.0/3" style="display:none;margin-top:6px">
+        <input id="tzCustom" type="text" maxlength="47" placeholder="z.B. CET-1CEST,M3.5.0,M10.5.0/3" hidden style="margin-top:6px">
         <button class="btn full" type="submit" style="margin-top:12px">Speichern &amp; sofort anwenden</button>
       </form>
+    </section>
+
+    <!-- Matter & QR Code -->
+    <section class="card">
+      <h2>Matter Kopplung (On-Network)</h2>
+      <p class="sub">Scanne den QR-Code in Apple Home, Google Home, Home Assistant oder Alexa — direkt über dein lokales WLAN (ohne BLE).</p>
+      <div class="qr-box">
+        <img id="qrImg" src="/api/matter/qr.svg" alt="Matter QR-Code">
+        <div id="manualCode" class="code-pill">----</div>
+        <div id="qrPayload" style="font-size:.75rem;color:#475569;font-family:ui-monospace,monospace;word-break:break-all;text-align:center"></div>
+      </div>
+      <dl class="kv">
+        <dt>Status:</dt><dd id="mStatus">Lade…</dd>
+        <dt>Fabrics:</dt><dd id="mFabrics">-</dd>
+        <dt>Pairing-Fenster:</dt><dd id="mWindow">-</dd>
+      </dl>
+      <div class="btns">
+        <button id="copyCodeBtn" class="btn sec" type="button">Code kopieren</button>
+        <button id="openWinBtn" class="btn" type="button">Pairing-Fenster öffnen (15 Min)</button>
+        <button id="resetMatterBtn" class="btn danger" type="button">Matter zurücksetzen</button>
+      </div>
     </section>
 
     <!-- Wi-Fi Configuration -->
@@ -187,14 +242,16 @@ summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
         <dt>Signal (RSSI):</dt><dd id="wRssi">-</dd>
       </dl>
       <button id="scanBtn" class="btn sec full" type="button">WLANs scannen</button>
-      <div id="nets" class="nets"></div>
+      <div id="nets" class="nets" aria-live="polite"></div>
       <form id="wifiForm">
         <label for="newSsid">Neue SSID</label>
         <input id="newSsid" type="text" maxlength="32" required placeholder="WLAN-Name">
         <label for="newPass">WLAN-Passwort</label>
         <div class="pw-wrap">
-          <input id="newPass" type="password" maxlength="64" placeholder="Passwort">
-          <button id="toggleNewPass" class="pw-eye" type="button" aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen/verbergen">👁</button>
+          <input id="newPass" type="password" maxlength="64" autocomplete="current-password" placeholder="Passwort">
+          <button id="toggleNewPass" class="pw-eye" type="button" aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen/verbergen">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
         <label for="hostname">Hostname</label>
         <input id="hostname" type="text" maxlength="32" pattern="[a-zA-Z0-9-]{1,32}" value="wifi-neopixel">
@@ -216,35 +273,113 @@ summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted)}
         <dt>Partition:</dt><dd id="sPart">-</dd>
       </dl>
       <div class="ota-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <strong>GitHub-Update (manuell)</strong>
-          <span id="ghBadge" style="font-size:.8rem;color:var(--muted)">Nicht geprüft</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong>GitHub-Update</strong>
+          <span id="ghBadge" class="badge">Nicht geprüft</span>
         </div>
         <p id="ghInfo" class="sub" style="margin:6px 0 8px">Prüft das neueste Release auf GitHub für dieses Board. Updates werden niemals automatisch gestartet (sicher für Batteriebetrieb).</p>
-        <progress id="ghProg" max="100" value="0"></progress>
+        <progress id="ghProg" max="100" value="0" hidden></progress>
         <div class="btns" style="margin-top:6px">
           <button id="ghCheckBtn" class="btn sec" type="button">Nach Update suchen</button>
-          <button id="ghInstallBtn" class="btn" type="button" style="display:none">Jetzt installieren</button>
+          <button id="ghInstallBtn" class="btn" type="button" hidden>Jetzt installieren</button>
         </div>
       </div>
 
       <details>
         <summary>Lokale Firmware-Datei (.bin) hochladen</summary>
         <label for="otaFile">Firmware-Datei (<code>wifi_neopixel.bin</code>)</label>
-        <input id="otaFile" type="file" accept=".bin" style="margin-bottom:8px">
-        <progress id="otaProg" max="100" value="0"></progress>
-        <button id="otaBtn" class="btn full" type="button">Lokale .bin flashen</button>
+        <input id="otaFile" type="file" accept=".bin">
+        <progress id="otaProg" max="100" value="0" hidden></progress>
+        <button id="otaBtn" class="btn full" type="button" style="margin-top:6px">Lokale .bin flashen</button>
       </details>
       <div class="btns" style="margin-top:14px">
         <button id="rebootBtn" class="btn sec" type="button">Neustart</button>
         <button id="factoryBtn" class="btn danger" type="button">Werksreset</button>
       </div>
     </section>
+  </main>
+</div>
+
+<dialog id="confirmDlg" closedby="any" aria-labelledby="confirmTitle">
+  <h1 id="confirmTitle">Bestätigen</h1>
+  <p id="confirmBody"></p>
+  <form method="dialog" class="dlg-actions">
+    <button class="btn sec" value="cancel" autofocus>Abbrechen</button>
+    <button id="confirmOkBtn" class="btn danger" value="confirm">Bestätigen</button>
+  </form>
+</dialog>
+
+<div class="toast-region" role="region" aria-label="Benachrichtigungen">
+  <div id="toast" class="toast" popover="manual">
+    <span id="toastText"></span>
+    <button id="toastClose" class="toast-close" type="button" aria-label="Meldung schließen" popovertarget="toast" popovertargetaction="hide">×</button>
   </div>
 </div>
+<p class="sr-only">Bildschirmleser-Hinweis</p>
+<div id="liveRegion" class="sr-only" aria-live="polite"></div>
+
 <script>
 const $=id=>document.getElementById(id);
-function toast(t,c){const m=$('msg');m.textContent=t;m.className='banner show '+(c||'');window.scrollTo({top:0,behavior:'smooth'});}
+const EYE_OPEN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.4 10.4 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+const LOCK_ICON='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const OPEN_ICON='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
+const hasPopover=typeof HTMLElement.prototype.showPopover==='function';
+
+// Toast notifications (popover="manual" with fallback)
+let toastTimer=null;
+function hideToast(){
+  clearTimeout(toastTimer);
+  const el=$('toast');
+  if(hasPopover){try{el.hidePopover();}catch(_){}}
+  el.classList.remove('is-open');
+}
+function toast(msg,cls){
+  if($('confirmDlg').open)return;
+  clearTimeout(toastTimer);
+  const el=$('toast');
+  $('toastText').textContent=msg;
+  el.className='toast'+(cls?' '+cls:'');
+  if(hasPopover){try{el.showPopover();}catch(_){el.classList.add('is-open');}}
+  else{el.classList.add('is-open');}
+  if(typeof document.ariaNotify==='function'){document.ariaNotify(msg);}
+  else{$('liveRegion').textContent='';requestAnimationFrame(()=>{$('liveRegion').textContent=msg;});}
+  const scheduleHide=()=>{
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>{
+      if(el.contains(document.activeElement)){scheduleHide();return;}
+      hideToast();
+    },4500);
+  };
+  scheduleHide();
+}
+$('toastClose').onclick=hideToast;
+
+// Native confirmation modal dialog (replaces blocking window.confirm)
+const confirmDlg=$('confirmDlg');
+if(!('closedBy' in HTMLDialogElement.prototype)){
+  const outside=(e,d)=>{const r=d.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};
+  let downOut=false;
+  confirmDlg.addEventListener('pointerdown',e=>{downOut=outside(e,confirmDlg);});
+  confirmDlg.addEventListener('pointerup',e=>{if(downOut&&outside(e,confirmDlg))confirmDlg.close();});
+}
+function askConfirm(title,body,okLabel,isDanger=true){
+  return new Promise(resolve=>{
+    $('confirmTitle').textContent=title;
+    $('confirmBody').textContent=body;
+    const okBtn=$('confirmOkBtn');
+    okBtn.textContent=okLabel;
+    okBtn.className=isDanger?'btn danger':'btn';
+    const onClose=()=>{
+      const accepted=confirmDlg.returnValue==='confirm';
+      confirmDlg.returnValue='';
+      confirmDlg.removeEventListener('close',onClose);
+      resolve(accepted);
+    };
+    confirmDlg.addEventListener('close',onClose);
+    confirmDlg.showModal();
+  });
+}
 
 async function loadAll(){
   try{
@@ -288,8 +423,8 @@ async function loadAll(){
     const tzVal=cfg.timezone||'CET-1CEST,M3.5.0,M10.5.0/3';
     const tzSel=$('tzSelect'),tzCus=$('tzCustom');
     const known=[...tzSel.options].some(o=>o.value===tzVal&&o.value!=='__custom__');
-    if(known){tzSel.value=tzVal;tzCus.style.display='none';}
-    else{tzSel.value='__custom__';tzCus.value=tzVal;tzCus.style.display='block';}
+    if(known){tzSel.value=tzVal;tzCus.hidden=true;}
+    else{tzSel.value='__custom__';tzCus.value=tzVal;tzCus.hidden=false;}
     $('hostname').value=cfg.hostname||'wifi-neopixel';
     $('newSsid').value=cfg.wifi_ssid||'';
 
@@ -307,7 +442,7 @@ async function loadAll(){
     $('sHeap').textContent=`${Math.round(sys.free_heap/1024)} KB (Min: ${Math.round(sys.min_free_heap/1024)} KB)`;
     $('sUp').textContent=`${Math.floor(sys.uptime_s/60)} min ${sys.uptime_s%60} s`;
     $('sPart').textContent=sys.partition||'-';
-  }catch(e){toast('Konnte Status nicht laden.','err');}
+  }catch(_){toast('Konnte Status nicht laden.','err');}
 }
 
 $('ledForm').onsubmit=async e=>{
@@ -323,9 +458,11 @@ $('ledForm').onsubmit=async e=>{
     wakeup_pin:+$('wakePin').value,
     timezone:$('tzSelect').value==='__custom__'?($('tzCustom').value.trim()||'CET-1CEST,M3.5.0,M10.5.0/3'):$('tzSelect').value
   };
-  const r=await fetch('/api/config/led',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const d=await r.json();
-  toast(d.status==='ok'?'NeoPixel-Konfiguration gespeichert & live angewendet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+  try{
+    const r=await fetch('/api/config/led',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    toast(d.status==='ok'?'NeoPixel-Konfiguration gespeichert & live angewendet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+  }catch(_){toast('Speichern fehlgeschlagen.','err');}
 };
 
 $('copyCodeBtn').onclick=async()=>{
@@ -333,187 +470,76 @@ $('copyCodeBtn').onclick=async()=>{
   try{await navigator.clipboard.writeText(c);toast('Kopplungscode kopiert: '+c,'ok');}
   catch(_){toast('Code: '+c,'ok');}
 };
+
 $('openWinBtn').onclick=async()=>{
-  const r=await fetch('/api/matter/open_window',{method:'POST'});
-  const d=await r.json();
-  toast(d.status==='ok'?'Matter Pairing-Fenster für 15 Min geöffnet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
-  $('qrImg').src='/api/matter/qr.svg?t='+Date.now();
-  $('tzSelect').onchange=()=>{
-  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
-};
-$('toggleNewPass').onclick=()=>{
-  const inp=$('newPass'),btn=$('toggleNewPass');
-  const show=inp.type==='password';
-  inp.type=show?'text':'password';
-  btn.setAttribute('aria-pressed',String(show));
-  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
-  btn.textContent=show?'🙈':'👁';
-};
-
-let ghPoll=null;
-async function pollGithubOta(){
   try{
-    const d=await fetch('/api/ota/github/status').then(r=>r.json());
-    const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
-    if(d.state==='checking'){
-      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
-    }else if(d.state==='available'){
-      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
-      info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
-      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='up_to_date'){
-      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
-      info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
-      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='downloading'){
-      const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
-      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
-      info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
-      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
-    }else if(d.state==='rebooting'){
-      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
-      prog.style.display='block';prog.value=100;
-      toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='error'){
-      badge.textContent='Fehler';badge.style.color='var(--err)';
-      info.textContent=d.error||'Fehler beim GitHub-Update.';
-      chk.disabled=false;inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }
-  }catch(_){}
-}
-$('ghCheckBtn').onclick=async()=>{
-  const r=await fetch('/api/ota/github/check',{method:'POST'});
-  if(r.ok){
-    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
-    pollGithubOta();
-  }else{toast('Konnte Check nicht starten.','err');}
-};
-$('ghInstallBtn').onclick=async()=>{
-  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
-  const r=await fetch('/api/ota/github/install',{method:'POST'});
-  if(r.ok){
-    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
-    pollGithubOta();
-  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
+    const r=await fetch('/api/matter/open_window',{method:'POST'});
+    const d=await r.json();
+    toast(d.status==='ok'?'Matter Pairing-Fenster für 15 Min geöffnet!':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+    $('qrImg').src='/api/matter/qr.svg?t='+Date.now();
+    loadAll();
+  }catch(_){toast('Fehler beim Öffnen des Pairing-Fensters.','err');}
 };
 
-loadAll();
-};
 $('resetMatterBtn').onclick=async()=>{
-  if(!confirm('Alle Matter-Kopplungen (Fabrics) entfernen? WLAN & LED-Config bleiben erhalten.'))return;
-  const r=await fetch('/api/matter/reset',{method:'POST'});
-  const d=await r.json();
-  toast(d.status==='ok'?'Matter Fabrics gelöscht & Pairing wieder offen.':'Fehler',d.status==='ok'?'ok':'err');
-  $('tzSelect').onchange=()=>{
-  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
-};
-$('toggleNewPass').onclick=()=>{
-  const inp=$('newPass'),btn=$('toggleNewPass');
-  const show=inp.type==='password';
-  inp.type=show?'text':'password';
-  btn.setAttribute('aria-pressed',String(show));
-  btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
-  btn.textContent=show?'🙈':'👁';
-};
-
-let ghPoll=null;
-async function pollGithubOta(){
+  if(!await askConfirm('Matter zurücksetzen?','Alle Matter-Kopplungen (Fabrics) werden entfernt. WLAN & LED-Konfiguration bleiben erhalten.','Zurücksetzen'))return;
   try{
-    const d=await fetch('/api/ota/github/status').then(r=>r.json());
-    const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
-    if(d.state==='checking'){
-      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
-    }else if(d.state==='available'){
-      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
-      info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
-      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='up_to_date'){
-      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
-      info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
-      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='downloading'){
-      const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
-      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
-      info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
-      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
-    }else if(d.state==='rebooting'){
-      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
-      prog.style.display='block';prog.value=100;
-      toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
-      clearInterval(ghPoll);ghPoll=null;
-    }else if(d.state==='error'){
-      badge.textContent='Fehler';badge.style.color='var(--err)';
-      info.textContent=d.error||'Fehler beim GitHub-Update.';
-      chk.disabled=false;inst.disabled=false;prog.style.display='none';
-      clearInterval(ghPoll);ghPoll=null;
-    }
-  }catch(_){}
-}
-$('ghCheckBtn').onclick=async()=>{
-  const r=await fetch('/api/ota/github/check',{method:'POST'});
-  if(r.ok){
-    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
-    pollGithubOta();
-  }else{toast('Konnte Check nicht starten.','err');}
-};
-$('ghInstallBtn').onclick=async()=>{
-  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
-  const r=await fetch('/api/ota/github/install',{method:'POST'});
-  if(r.ok){
-    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
-    pollGithubOta();
-  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
-};
-
-loadAll();
+    const r=await fetch('/api/matter/reset',{method:'POST'});
+    const d=await r.json();
+    toast(d.status==='ok'?'Matter Fabrics gelöscht & Pairing wieder offen.':'Fehler',d.status==='ok'?'ok':'err');
+    loadAll();
+  }catch(_){toast('Zurücksetzen fehlgeschlagen.','err');}
 };
 
 $('scanBtn').onclick=async()=>{
   $('scanBtn').disabled=true;
-  $('nets').innerHTML='<span class="sub">Scanne…</span>';
+  const nets=$('nets');
+  nets.innerHTML='<span class="sub">Scanne…</span>';
   try{
     const list=await fetch('/api/wifi/scan').then(r=>r.json());
-    $('nets').innerHTML='';
+    nets.innerHTML='';
+    if(!list.length){nets.innerHTML='<span class="sub">Keine Netzwerke gefunden.</span>';return;}
     list.forEach(n=>{
       const b=document.createElement('button');
       b.type='button';b.className='net';
-      b.innerHTML=`<span>${n.auth?'🔒 ':'🔓 '}${n.ssid.replace(/[<>&]/g,'')}</span><span>${n.rssi} dBm</span>`;
+      const left=document.createElement('span');left.className='net-ssid';
+      left.innerHTML=n.auth?LOCK_ICON:OPEN_ICON;
+      const name=document.createElement('span');name.textContent=n.ssid;
+      left.appendChild(name);
+      const right=document.createElement('span');right.className='net-rssi';
+      right.textContent=`${n.rssi} dBm`;
+      b.append(left,right);
       b.onclick=()=>{$('newSsid').value=n.ssid;$('newPass').focus();};
-      $('nets').appendChild(b);
+      nets.appendChild(b);
     });
-  }catch(_){$('nets').innerHTML='<span class="sub">Scan fehlgeschlagen</span>';}
+  }catch(_){nets.innerHTML='<span class="sub">Scan fehlgeschlagen</span>';}
   finally{$('scanBtn').disabled=false;}
 };
 
 $('wifiForm').onsubmit=async e=>{
   e.preventDefault();
-  const r=await fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    ssid:$('newSsid').value.trim(),password:$('newPass').value,hostname:$('hostname').value.trim()||'wifi-neopixel'
-  })});
-  const d=await r.json();
-  toast(d.status==='ok'?'WLAN gespeichert — Gerät startet neu…':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+  try{
+    const r=await fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      ssid:$('newSsid').value.trim(),password:$('newPass').value,hostname:$('hostname').value.trim()||'wifi-neopixel'
+    })});
+    const d=await r.json();
+    toast(d.status==='ok'?'WLAN gespeichert — Gerät startet neu…':(d.message||'Fehler'),d.status==='ok'?'ok':'err');
+  }catch(_){toast('Speichern fehlgeschlagen.','err');}
 };
+
 $('wifiResetBtn').onclick=async()=>{
-  if(!confirm('WLAN-Daten löschen und in Setup-AP neustarten?'))return;
-  await fetch('/api/wifi/reset',{method:'POST'});
-  toast('Wechsle in Setup-AP (NeoPixel-Setup-XXXX)…','ok');
+  if(!await askConfirm('Zurück in Setup-AP?','Die gespeicherten WLAN-Daten werden gelöscht und das Gerät startet im Setup-AP neu.','Löschen & Neustart'))return;
+  try{
+    await fetch('/api/wifi/reset',{method:'POST'});
+    toast('Wechsle in Setup-AP (NeoPixel-Setup-XXXX)…','ok');
+  }catch(_){toast('Fehler beim Zurücksetzen.','err');}
 };
 
 $('otaBtn').onclick=()=>{
   const f=$('otaFile').files[0];
   if(!f){toast('Bitte zuerst eine .bin-Firmware-Datei wählen.','err');return;}
   $('otaBtn').disabled=true;
-  const prog=$('otaProg'); prog.style.display='block'; prog.value=0;
+  const prog=$('otaProg'); prog.hidden=false; prog.value=0;
   const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/ota',true);
   xhr.setRequestHeader('Content-Type','application/octet-stream');
@@ -527,23 +553,27 @@ $('otaBtn').onclick=()=>{
   xhr.send(f);
 };
 
-$('rebootBtn').onclick=async()=>{await fetch('/api/reboot',{method:'POST'});toast('Gerät startet neu…','ok');};
-$('factoryBtn').onclick=async()=>{
-  if(!confirm('Wirklich kompletten Werksreset durchführen (WLAN, Matter & LED-Config löschen)?'))return;
-  await fetch('/api/factory_reset',{method:'POST'});
-  toast('Werksreset ausgelöst — Gerät startet im Setup-AP neu…','ok');
+$('rebootBtn').onclick=async()=>{
+  try{await fetch('/api/reboot',{method:'POST'});toast('Gerät startet neu…','ok');}
+  catch(_){toast('Neustart fehlgeschlagen.','err');}
 };
 
-$('tzSelect').onchange=()=>{
-  $('tzCustom').style.display=$('tzSelect').value==='__custom__'?'block':'none';
+$('factoryBtn').onclick=async()=>{
+  if(!await askConfirm('Kompletter Werksreset?','WLAN-Zugangsdaten, Matter-Kopplungen und alle NeoPixel-Einstellungen werden unwiderruflich gelöscht.','Werksreset'))return;
+  try{
+    await fetch('/api/factory_reset',{method:'POST'});
+    toast('Werksreset ausgelöst — Gerät startet im Setup-AP neu…','ok');
+  }catch(_){toast('Werksreset fehlgeschlagen.','err');}
 };
+
+$('tzSelect').onchange=()=>{$('tzCustom').hidden=$('tzSelect').value!=='__custom__';};
 $('toggleNewPass').onclick=()=>{
   const inp=$('newPass'),btn=$('toggleNewPass');
   const show=inp.type==='password';
   inp.type=show?'text':'password';
   btn.setAttribute('aria-pressed',String(show));
   btn.setAttribute('aria-label',show?'Passwort verbergen':'Passwort anzeigen');
-  btn.textContent=show?'🙈':'👁';
+  btn.innerHTML=show?EYE_OFF:EYE_OPEN;
 };
 
 let ghPoll=null;
@@ -552,51 +582,55 @@ async function pollGithubOta(){
     const d=await fetch('/api/ota/github/status').then(r=>r.json());
     const badge=$('ghBadge'),info=$('ghInfo'),prog=$('ghProg'),inst=$('ghInstallBtn'),chk=$('ghCheckBtn');
     if(d.state==='checking'){
-      badge.textContent='Prüfe…';chk.disabled=true;inst.style.display='none';prog.style.display='none';
+      badge.textContent='Prüfe…';badge.className='badge busy';chk.disabled=true;inst.hidden=true;prog.hidden=true;
     }else if(d.state==='available'){
-      badge.textContent='Update verfügbar: '+d.latest_version;badge.style.color='var(--ok)';
+      badge.textContent='Update: '+d.latest_version;badge.className='badge ok';
       info.textContent=`Installiert: ${d.current_version} → Neu: ${d.latest_version}`+(d.published_at?` (${d.published_at.slice(0,10)})`:'')+(d.notes?` — ${d.notes}`:'');
-      chk.disabled=false;inst.style.display='inline-block';inst.disabled=false;prog.style.display='none';
+      chk.disabled=false;inst.textContent='Jetzt installieren';inst.hidden=false;inst.disabled=false;prog.hidden=true;
       clearInterval(ghPoll);ghPoll=null;
     }else if(d.state==='up_to_date'){
-      badge.textContent='Aktuell ('+d.current_version+')';badge.style.color='var(--ok)';
+      badge.textContent='Aktuell ('+d.current_version+')';badge.className='badge ok';
       info.textContent=`Installierte Version (${d.current_version}) entspricht dem aktuellen GitHub-Release (${d.latest_version}).`;
-      chk.disabled=false;inst.style.display='inline-block';inst.textContent='Trotzdem neu flashen';inst.disabled=false;prog.style.display='none';
+      chk.disabled=false;inst.textContent='Trotzdem neu flashen';inst.hidden=false;inst.disabled=false;prog.hidden=true;
       clearInterval(ghPoll);ghPoll=null;
     }else if(d.state==='downloading'){
       const kb=Math.round((d.bytes_read||0)/1024),tot=Math.round((d.total_bytes||0)/1024);
-      badge.textContent=`Lädt ${d.progress}%`;badge.style.color='var(--accent)';
+      badge.textContent=`Lädt ${d.progress}%`;badge.className='badge busy';
       info.textContent=`Firmware wird von GitHub geladen (${kb} / ${tot} KB)… Gerät nicht ausschalten!`;
-      prog.style.display='block';prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
+      prog.hidden=false;prog.value=d.progress||0;chk.disabled=true;inst.disabled=true;
     }else if(d.state==='rebooting'){
-      badge.textContent='Fertig! Neustart…';badge.style.color='var(--ok)';
-      prog.style.display='block';prog.value=100;
+      badge.textContent='Fertig! Neustart…';badge.className='badge ok';
+      prog.hidden=false;prog.value=100;
       toast('GitHub-OTA erfolgreich! Gerät startet mit neuer Firmware neu…','ok');
       clearInterval(ghPoll);ghPoll=null;
     }else if(d.state==='error'){
-      badge.textContent='Fehler';badge.style.color='var(--err)';
+      badge.textContent='Fehler';badge.className='badge err';
       info.textContent=d.error||'Fehler beim GitHub-Update.';
-      chk.disabled=false;inst.disabled=false;prog.style.display='none';
+      chk.disabled=false;inst.disabled=false;prog.hidden=true;
       clearInterval(ghPoll);ghPoll=null;
     }
   }catch(_){}
 }
 $('ghCheckBtn').onclick=async()=>{
-  const r=await fetch('/api/ota/github/check',{method:'POST'});
-  if(r.ok){
-    $('ghBadge').textContent='Prüfe…';$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
-    pollGithubOta();
-  }else{toast('Konnte Check nicht starten.','err');}
+  try{
+    const r=await fetch('/api/ota/github/check',{method:'POST'});
+    if(r.ok){
+      $('ghBadge').textContent='Prüfe…';$('ghBadge').className='badge busy';$('ghCheckBtn').disabled=true;
+      if(!ghPoll)ghPoll=setInterval(pollGithubOta,600);
+      pollGithubOta();
+    }else{toast('Konnte Check nicht starten.','err');}
+  }catch(_){toast('Konnte Check nicht starten.','err');}
 };
 $('ghInstallBtn').onclick=async()=>{
-  if(!confirm('Firmware jetzt manuell von GitHub laden und flashen? Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.'))return;
-  const r=await fetch('/api/ota/github/install',{method:'POST'});
-  if(r.ok){
-    $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
-    if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
-    pollGithubOta();
-  }else{toast('Konnte GitHub-OTA nicht starten.','err');}
+  if(!await askConfirm('GitHub-Update installieren?','Firmware jetzt manuell von GitHub laden und flashen. Bei Batteriebetrieb bitte auf ausreichenden Akkustand achten.','Installieren',false))return;
+  try{
+    const r=await fetch('/api/ota/github/install',{method:'POST'});
+    if(r.ok){
+      $('ghInstallBtn').disabled=true;$('ghCheckBtn').disabled=true;
+      if(!ghPoll)ghPoll=setInterval(pollGithubOta,500);
+      pollGithubOta();
+    }else{toast('Konnte GitHub-OTA nicht starten.','err');}
+  }catch(_){toast('Konnte GitHub-OTA nicht starten.','err');}
 };
 
 loadAll();
